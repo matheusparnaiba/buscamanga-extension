@@ -249,7 +249,7 @@ export class HQHentaiExtension implements ExtensionImpl<typeof HQHentaiConfig> {
     const url = `${BASE_URL}/${mangaId}/`;
     const $ = await fetchHtml(url);
 
-    const title = cleanTitle($("h1.post-titulo").first().text());
+    const title = cleanTitle($("h1.post-titulo, h1").first().text());
     const cover = $("meta[property='og:image']").attr("content") || undefined;
 
     const tagGroups: { id: string; title: string; tags: Tag[] }[] = [];
@@ -330,8 +330,14 @@ export class HQHentaiExtension implements ExtensionImpl<typeof HQHentaiConfig> {
     const $ = await fetchHtml(`${BASE_URL}/${chapter.chapterId}/`);
 
     const pages: string[] = [];
-    $("ul.post-fotos li img").each((_, img) => {
-      let src = imageFrom($(img));
+    $(
+      "ul.post-fotos li img, div.fotos div.foto a.fancybox img, div.fotos img, a.fancybox img",
+    ).each((_, img) => {
+      const linkHref = $(img).closest("a.fancybox").attr("href") || "";
+      let src =
+        linkHref && IMAGE_FILTER && linkHref.includes(IMAGE_FILTER)
+          ? sanitizeImageUrl(linkHref)
+          : imageFrom($(img));
       if (STRIP_THUMB_SUFFIX) src = src.replace(/-\d+x\d+(\.[a-zA-Z0-9]+)$/, "$1");
       if (!src || (IMAGE_FILTER && !src.includes(IMAGE_FILTER))) return;
       if (!pages.includes(src)) pages.push(src);

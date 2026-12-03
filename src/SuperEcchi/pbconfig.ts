@@ -4,7 +4,7 @@ export default {
   name: "Super Ecchi",
   description:
     "Extensão da Super Ecchi com acervo de mangás ecchi e hentai, doujinshis e quadrinhos adultos.",
-  version: "1.0.0",
+  version: "1.0.1",
   icon: "icon.png",
   language: "pt-br",
   contentRating: ContentRating.MATURE,

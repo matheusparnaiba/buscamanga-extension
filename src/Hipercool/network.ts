@@ -50,6 +50,14 @@ export class MainInterceptor extends PaperbackInterceptor {
         }
       }
     }
+    const respCookies = (response as { cookies?: Array<{ name?: string; value?: string }> })
+      .cookies;
+    if (Array.isArray(respCookies)) {
+      const st = respCookies.find((c) => c?.name === "__st" && c?.value);
+      if (st?.value) {
+        Application.setState(`__st=${st.value}`, "hipercool_st_cookie");
+      }
+    }
     return data;
   }
 }

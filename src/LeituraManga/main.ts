@@ -76,14 +76,35 @@ export class LeituraMangaExtension implements ExtensionImpl<typeof ContentTempla
   }
 
   mainRateLimiter = new BasicRateLimiter("main", {
-    numberOfRequests: 15,
-    bufferInterval: 5,
+    numberOfRequests: 1,
+    bufferInterval: 2,
     ignoreImages: true,
   });
 
   mainInterceptor = new MainInterceptor("main");
 
   private mangaIdCache = new Map<string, string>();
+
+  private async fetchApiJson(url: string): Promise<any> {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const [response, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+      const text = Application.arrayBufferToUTF8String(buffer);
+      const json = cleanJson(text);
+      if (response.status === 429 || json?.status === 429) {
+        const retryHeader = Number(
+          response.headers?.["retry-after"] || response.headers?.["Retry-After"] || 0,
+        );
+        // Do not keep hammering multi-minute IP rate-limit windows; only retry short burst limits.
+        if (retryHeader > 15 || attempt >= 2) {
+          return json;
+        }
+        await Application.sleep(Math.max(4, retryHeader));
+        continue;
+      }
+      return json;
+    }
+    return {};
+  }
 
   async initialise(): Promise<void> {
     this.mainRateLimiter.registerInterceptor();
@@ -136,14 +157,7 @@ export class LeituraMangaExtension implements ExtensionImpl<typeof ContentTempla
       url = `${API_BASE}/api/manga/?sort=time&limit=24&includeAdult=true&contentType=comic&page=${page}`;
     }
 
-    const request = {
-      url,
-      method: "GET",
-    };
-
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const data = Application.arrayBufferToUTF8String(buffer);
-    const json = cleanJson(data);
+    const json = await this.fetchApiJson(url);
 
     const items: DiscoverSectionItem[] = [];
     const list = json.data?.data || [];
@@ -248,10 +262,7 @@ export class LeituraMangaExtension implements ExtensionImpl<typeof ContentTempla
       }
     }
 
-    const request = { url, method: "GET" };
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const data = Application.arrayBufferToUTF8String(buffer);
-    const json = cleanJson(data);
+    const json = await this.fetchApiJson(url);
 
     const items: SearchResultItem[] = [];
     const list = json.data?.data || [];
@@ -364,12 +375,9 @@ export class LeituraMangaExtension implements ExtensionImpl<typeof ContentTempla
 
     if (!mongoId) {
       try {
-        const req = {
-          url: `${API_BASE}/api/manga/?keyword=${encodeURIComponent(slug)}`,
-          method: "GET",
-        };
-        const [_, buffer] = await Application.scheduleRequest(req);
-        const json = cleanJson(Application.arrayBufferToUTF8String(buffer));
+        const json = await this.fetchApiJson(
+          `${API_BASE}/api/manga/?keyword=${encodeURIComponent(slug)}`,
+        );
         const found = json.data?.data?.find((m: any) => m.slug === slug) || json.data?.data?.[0];
         if (found?._id) {
           mongoId = String(found._id);
@@ -384,17 +392,11 @@ export class LeituraMangaExtension implements ExtensionImpl<typeof ContentTempla
       return [];
     }
 
-    const request = {
-      url: `${API_BASE}/api/chapter/get-by-manga-id?mangaId=${mongoId}&page=1&limit=9007199254740991`,
-      method: "GET",
-    };
-
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const data = Application.arrayBufferToUTF8String(buffer);
-    const json = cleanJson(data);
-
     const chapters: Chapter[] = [];
-    const list = json.data?.data || [];
+    const json = await this.fetchApiJson(
+      `${API_BASE}/api/chapter/get-by-manga-id?mangaId=${mongoId}&all=true`,
+    );
+    const list = Array.isArray(json.data) ? json.data : json.data?.data || [];
 
     for (const item of list) {
       const num = item.chapterNumber;

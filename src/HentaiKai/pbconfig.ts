@@ -4,7 +4,7 @@ export default {
   name: "Hentai Kai",
   description:
     "Extensão da Hentai Kai com mangás hentai, doujinshis e quadrinhos adultos sem censura.",
-  version: "1.0.0",
+  version: "1.0.1",
   icon: "icon.png",
   language: "pt-br",
   contentRating: ContentRating.MATURE,

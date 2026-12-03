@@ -216,6 +216,21 @@ export class MuitoHentaiExtension implements ExtensionImpl<typeof MuitoHentaiCon
     const $ = await fetchHtml(`${BASE_URL}/mangas/letra/${letter}/`);
 
     const items = parseCards($).filter((item) => normalize(item.title).includes(term));
+
+    if (items.length === 0) {
+      const seen = new Set<string>();
+      for (let p = 1; p <= 3; p++) {
+        const $p = await fetchHtml(p === 1 ? `${BASE_URL}/mangas/` : `${BASE_URL}/mangas/${p}`);
+        for (const item of parseCards($p)) {
+          if (normalize(item.title).includes(term) && !seen.has(item.mangaId)) {
+            seen.add(item.mangaId);
+            items.push(item);
+          }
+        }
+        if (items.length >= 15) break;
+      }
+    }
+
     return { items };
   }
 

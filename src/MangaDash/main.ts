@@ -1,18 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
 import {
   BasicRateLimiter,
+  CloudflareError,
   ContentRating,
   DiscoverSectionType,
   type AdvancedSearchForm,
   type Chapter,
   type ChapterDetails,
   type ChapterProviding,
+  type Cookie,
   type DiscoverSection,
   type DiscoverSectionItem,
   type DiscoverSectionProviding,
   type ExtensionImpl,
   type Form,
   type PagedResults,
+  type Request,
   type SearchQuery,
   type SearchResultItem,
   type SearchResultsProviding,
@@ -85,6 +88,57 @@ export class MangaDashExtension
   async initialise(): Promise<void> {
     this.mainRateLimiter.registerInterceptor();
     this.mainInterceptor.registerInterceptor();
+  }
+
+  async saveCloudflareBypassCookies(cookies: Cookie[]): Promise<void> {
+    await this.handleCloudflareBypass(cookies);
+  }
+
+  async cloudflareBypassCompleted(
+    request?: Request,
+    cookies?: Cookie[],
+    _localStorage?: Record<string, string>,
+  ): Promise<void> {
+    let ua: string | undefined = undefined;
+    if (request?.headers) {
+      for (const key of Object.keys(request.headers)) {
+        if (key.toLowerCase() === "user-agent") {
+          ua = request.headers[key];
+          break;
+        }
+      }
+    }
+    if (ua && typeof ua === "string") {
+      Application.setState(ua, "mangadash_cf_user_agent");
+    }
+    if (cookies) {
+      await this.handleCloudflareBypass(cookies);
+    }
+  }
+
+  private async handleCloudflareBypass(cookies: Cookie[]): Promise<void> {
+    if (!cookies || !Array.isArray(cookies)) return;
+
+    const cleanCookies: Array<{ name: string; value: string; domain: string; path: string }> = [];
+    const headerParts: string[] = [];
+
+    for (const c of cookies) {
+      if (!c || !c.name || !c.value) continue;
+      const rawDomain = c.domain ? c.domain.replace(/^https?:\/\//, "") : "mangadash.net";
+      const cleanDomain = rawDomain.replace(/^\./, "");
+      cleanCookies.push({
+        name: c.name,
+        value: c.value,
+        domain: cleanDomain,
+        path: c.path || "/",
+      });
+      headerParts.push(`${c.name}=${c.value}`);
+    }
+
+    if (cleanCookies.length > 0) {
+      Application.setState(cleanCookies, "mangadash_saved_cookies");
+      Application.setState(headerParts.join("; "), "mangadash_cookie_header");
+    }
   }
 
   async getSettingsForm(): Promise<Form> {
@@ -528,6 +582,30 @@ export class MangaDashExtension
         }
       } catch (e) {
         console.error("Erro ao analisar dados do capítulo do MangaDash:", e);
+      }
+    }
+
+    if (pages.length === 0) {
+      const isChallenge =
+        html.includes("Verificação de segurança") ||
+        html.includes("turnstile") ||
+        html.includes("challenges.cloudflare.com") ||
+        html.includes("Just a moment...");
+
+      if (isChallenge) {
+        const cfUserAgent = Application.getState("mangadash_cf_user_agent") as string | undefined;
+        const resolutionRequest: Request = {
+          url,
+          method: "GET",
+          headers: {
+            "user-agent": cfUserAgent ?? (await Application.getDefaultUserAgent()),
+            referer: `${BASE_URL}/`,
+          },
+        };
+        throw new CloudflareError(
+          resolutionRequest,
+          "Verificação de segurança ativa no MangáDash! Toque para resolver.",
+        );
       }
     }
 

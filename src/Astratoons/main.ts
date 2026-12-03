@@ -219,11 +219,6 @@ export class AstratoonsExtension implements ExtensionImpl<typeof AstratoonsConfi
         type: DiscoverSectionType.simpleCarousel,
       },
       {
-        id: "manga",
-        title: "Mangás",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
         id: "manhua",
         title: "Manhuas",
         type: DiscoverSectionType.simpleCarousel,

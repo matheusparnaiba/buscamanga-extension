@@ -187,22 +187,31 @@ export class CovenScanExtension implements ExtensionImpl<typeof ContentTemplateC
       const seenIds = new Set<string>();
 
       $(
-        "div.page-item-detail, div.manga, div.col-6.col-md-3, div.col-6.col-md-2, div.badge-pos-1, article, div.c-tabs-item__content",
+        "div.manga__item, div.page-item-detail, div.c-tabs-item__content, div.manga, div.col-6.col-md-3, div.col-6.col-md-2, div.badge-pos-1, article",
       ).each((_, el) => {
         const link = $(el).find(`a[href*='/${MANGA_SUB}/']`).first();
         const href = link.attr("href") || "";
-        const title =
-          $(el).find(".post-title a, h3 a, h5 a, .heading a").first().text().trim() ||
+        const rawTitle =
+          $(el).find(".post-title a, h3 a, h4 a, h5 a, h3, .heading a").first().text().trim() ||
+          $(el).find("img").first().attr("alt")?.trim() ||
+          link.attr("title")?.trim() ||
           link.text().trim();
+        const title = rawTitle.replace(/\s+/g, " ").trim();
         const img = getImageSrc($(el).find("img").first());
 
         const idMatch = href.match(new RegExp(`/${MANGA_SUB}/([^/]+)`));
         const mangaId = idMatch?.[1] || "";
 
-        if (mangaId && title && !seenIds.has(mangaId)) {
+        if (
+          mangaId &&
+          title &&
+          !title.includes("Começar a ler") &&
+          !title.includes("Start Reading") &&
+          !seenIds.has(mangaId)
+        ) {
           seenIds.add(mangaId);
           const chapLink = $(el)
-            .find("span.chapter a, div.list-chapter div.chapter-item a")
+            .find("span.chapter a, div.list-chapter div.chapter-item a, .chapter-item a")
             .first();
           const subtitle = chapLink.text().trim() || undefined;
 
@@ -233,7 +242,10 @@ export class CovenScanExtension implements ExtensionImpl<typeof ContentTemplateC
     metadata: number | undefined,
   ): Promise<PagedResults<SearchResultItem>> {
     const page = metadata ?? 1;
-    let url = `${BASE_URL}/page/${page}/?s=${encodeURIComponent(query.title || "")}&post_type=wp-manga`;
+    let url =
+      page === 1
+        ? `${BASE_URL}/?s=${encodeURIComponent(query.title || "")}&post_type=wp-manga`
+        : `${BASE_URL}/page/${page}/?s=${encodeURIComponent(query.title || "")}&post_type=wp-manga`;
 
     if (query.metadata?.orderBy) {
       url += `&m_orderby=${query.metadata.orderBy}`;
@@ -253,12 +265,14 @@ export class CovenScanExtension implements ExtensionImpl<typeof ContentTemplateC
       const seenIds = new Set<string>();
 
       $(
-        "div.c-tabs-item__content, div.row.c-tabs-item__content, div.page-item-detail, div.manga",
+        "div.manga__item, div.c-tabs-item__content, div.row.c-tabs-item__content, div.page-item-detail, div.manga",
       ).each((_, el) => {
         const link = $(el).find(`a[href*='/${MANGA_SUB}/']`).first();
         const href = link.attr("href") || "";
         const title =
-          $(el).find(".post-title a, h3 a, h4 a").first().text().trim() || link.text().trim();
+          $(el).find(".post-title a, h3 a, h4 a, h5 a").first().text().trim() ||
+          $(el).find("img").first().attr("alt")?.trim() ||
+          link.text().trim();
         const img = getImageSrc($(el).find("img").first());
 
         const idMatch = href.match(new RegExp(`/${MANGA_SUB}/([^/]+)`));
@@ -272,7 +286,8 @@ export class CovenScanExtension implements ExtensionImpl<typeof ContentTemplateC
             imageUrl:
               img ||
               `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`,
-            subtitle: $(el).find("span.chapter a").first().text().trim() || undefined,
+            subtitle:
+              $(el).find("span.chapter a, .chapter-item a").first().text().trim() || undefined,
           });
         }
       });
@@ -368,7 +383,8 @@ export class CovenScanExtension implements ExtensionImpl<typeof ContentTemplateC
       html = Application.arrayBufferToUTF8String(buffer);
 
       // If chapter list is loaded via AJAX
-      if (!html.includes("wp-manga-chapter")) {
+      const $check = cheerio.load(html);
+      if ($check("li.wp-manga-chapter").length === 0) {
         const ajaxUrl = `${mangaUrl}ajax/chapters/`;
         const [__, ajaxBuffer] = await Application.scheduleRequest({
           url: ajaxUrl,
@@ -376,7 +392,7 @@ export class CovenScanExtension implements ExtensionImpl<typeof ContentTemplateC
           headers: { "X-Requested-With": "XMLHttpRequest" },
         });
         const ajaxHtml = Application.arrayBufferToUTF8String(ajaxBuffer);
-        if (ajaxHtml.includes("wp-manga-chapter")) {
+        if (cheerio.load(ajaxHtml)("li.wp-manga-chapter").length > 0) {
           html = ajaxHtml;
         }
       }

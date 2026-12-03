@@ -69,10 +69,9 @@ export class MainInterceptor extends PaperbackInterceptor {
         text.includes("Just a moment...") ||
         text.includes("_cf_chl_opt") ||
         text.includes("challenges.cloudflare.com") ||
-        text.includes("challenge-platform") ||
         ((response.status === 403 || response.status === 503) &&
-          text.trim().startsWith("<") &&
-          text.toLowerCase().includes("cloudflare"));
+          (text.includes("challenge-platform") ||
+            (text.trim().startsWith("<") && text.toLowerCase().includes("cloudflare"))));
 
       if (isCf) {
         const cfUserAgent = Application.getState("flowermanga_cf_user_agent") as string | undefined;

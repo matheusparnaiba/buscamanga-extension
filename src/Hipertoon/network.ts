@@ -37,9 +37,26 @@ export class MainInterceptor extends PaperbackInterceptor {
     }
 
     delete headers["Cookie"];
-    const cookieHeader = Application.getState("hipertoon_cookie_header") as string | undefined;
-    if (cookieHeader) {
-      headers["cookie"] = cookieHeader;
+    const cookieParts: string[] = [];
+    const seenCookieNames = new Set<string>();
+    const addCookieString = (raw?: string) => {
+      if (!raw) return;
+      for (const pair of raw.split(";")) {
+        const trimmed = pair.trim();
+        const eq = trimmed.indexOf("=");
+        if (eq > 0) {
+          const name = trimmed.slice(0, eq).trim();
+          if (!seenCookieNames.has(name)) {
+            seenCookieNames.add(name);
+            cookieParts.push(trimmed);
+          }
+        }
+      }
+    };
+    addCookieString(Application.getState("hipertoon_cookie_header") as string | undefined);
+    addCookieString(Application.getState("hipertoon_st_cookie") as string | undefined);
+    if (cookieParts.length > 0) {
+      headers["cookie"] = cookieParts.join("; ");
     }
 
     const savedCookies = Application.getState("hipertoon_saved_cookies") as
@@ -64,6 +81,26 @@ export class MainInterceptor extends PaperbackInterceptor {
     response: Response,
     data: ArrayBuffer,
   ): Promise<ArrayBuffer> {
+    const rawHeaders = response.headers;
+    if (rawHeaders) {
+      const setCookie =
+        rawHeaders["set-cookie"] ?? rawHeaders["Set-Cookie"] ?? rawHeaders["set-Cookie"];
+      if (setCookie && typeof setCookie === "string") {
+        const match = setCookie.match(/(__st=[^;]+)/);
+        if (match?.[1]) {
+          Application.setState(match[1], "hipertoon_st_cookie");
+        }
+      }
+    }
+    const respCookies = (response as { cookies?: Array<{ name?: string; value?: string }> })
+      .cookies;
+    if (Array.isArray(respCookies)) {
+      const st = respCookies.find((c) => c?.name === "__st" && c?.value);
+      if (st?.value) {
+        Application.setState(`__st=${st.value}`, "hipertoon_st_cookie");
+      }
+    }
+
     const isImage =
       /\.(jpg|jpeg|png|webp|gif|ico|avif)((\?|#).*)?$/i.test(request.url) ||
       request.url.includes("/uploads/") ||

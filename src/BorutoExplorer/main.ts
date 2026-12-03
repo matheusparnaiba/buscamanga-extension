@@ -51,6 +51,16 @@ function getImageSrc($img: cheerio.Cheerio<any>): string {
   return sanitizeImageUrl(src);
 }
 
+function cleanCardTitle($el: cheerio.Cheerio<any>): string {
+  const clone = $el.clone();
+  clone.find(".manga-title-badges, span.custom, .badge").remove();
+  return clone
+    .text()
+    .replace(/^\s*(?:NOVO|\+\s*LIDO)\s+/i, "")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function sanitizeTagId(raw: string): string {
   return (
     raw
@@ -278,7 +288,7 @@ export class BorutoExplorerExtension implements ExtensionImpl<typeof ContentTemp
     if (section.id === "popular") {
       $(".c-tabs-item__content, .page-item-detail, .manga-item").each((_, el) => {
         const titleEl = $(el).find(".post-title a, .manga-title, h3 a, h3, h5 a").first();
-        const title = titleEl.text().trim();
+        const title = cleanCardTitle(titleEl);
         const linkEl = $(el).find(".post-title a, a[href*='/manga/'], a").first();
         const href = linkEl.attr("href");
         const img = getImageSrc($(el).find("img").first());
@@ -311,7 +321,7 @@ export class BorutoExplorerExtension implements ExtensionImpl<typeof ContentTemp
         ".page-item-detail, .c-tabs-item__content, .manga-item, .col-6.col-md-2, .col-12.col-md-6",
       ).each((_, el) => {
         const titleEl = $(el).find(".post-title a, .item-title a, h3 a, h5 a, h3").first();
-        const title = titleEl.text().trim();
+        const title = cleanCardTitle(titleEl);
         const linkEl = $(el).find(".post-title a, a[href*='/manga/'], a").first();
         const href = linkEl.attr("href");
         const img = getImageSrc($(el).find("img").first());
@@ -375,8 +385,12 @@ export class BorutoExplorerExtension implements ExtensionImpl<typeof ContentTemp
     const title = query.title?.trim() ?? "";
 
     const url = title
-      ? `${BASE_URL}/page/${page}/?s=${encodeURIComponent(title)}&post_type=wp-manga`
-      : `${BASE_URL}/manga/page/${page}/?m_orderby=views`;
+      ? page === 1
+        ? `${BASE_URL}/?s=${encodeURIComponent(title)}&post_type=wp-manga`
+        : `${BASE_URL}/page/${page}/?s=${encodeURIComponent(title)}&post_type=wp-manga`
+      : page === 1
+        ? `${BASE_URL}/manga/?m_orderby=views`
+        : `${BASE_URL}/manga/page/${page}/?m_orderby=views`;
 
     const request = {
       url,
@@ -391,7 +405,7 @@ export class BorutoExplorerExtension implements ExtensionImpl<typeof ContentTemp
 
     $(".c-tabs-item__content, .page-item-detail, .search-wrap .row, .manga-item").each((_, el) => {
       const titleEl = $(el).find(".post-title a, h3 a, h5 a, h3").first();
-      const mangaTitle = titleEl.text().trim();
+      const mangaTitle = cleanCardTitle(titleEl);
       const linkEl = $(el).find(".post-title a, a[href*='/manga/'], a").first();
       const href = linkEl.attr("href");
       const img = getImageSrc($(el).find("img").first());

@@ -145,7 +145,56 @@ async function resolveCubariPages(cubariUrl: string): Promise<string[]> {
   return [];
 }
 
+const GENERIC_LABELS = new Set([
+  "series",
+  "chapter",
+  "capitulo",
+  "capítulo",
+  "novel",
+  "manhwa",
+  "manga",
+  "manhua",
+  "acao",
+  "ação",
+  "artes marciais",
+  "aventura",
+  "comedia",
+  "comédia",
+  "drama",
+  "ecchi",
+  "fantasia",
+  "harem",
+  "harém",
+  "isekai",
+  "magia",
+  "misterio",
+  "mistério",
+  "psicologico",
+  "psicológico",
+  "romance",
+  "sci-fi",
+  "seinen",
+  "shoujo",
+  "shounen",
+  "slice of life",
+  "sobrenatural",
+  "suspense",
+  "terror",
+  "vida escolar",
+  "webtoon",
+]);
+
+interface CachedSeriesMeta {
+  title: string;
+  thumb: string;
+  synopsis: string;
+  categories: string[];
+}
+
 export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplateConfig> {
+  private seriesCache = new Map<string, CachedSeriesMeta>();
+  private chapterContentCache = new Map<string, string>();
+
   constructor(public cheerioInstance?: any) {
     this.getHomePageSections = this.getHomePageSections.bind(this);
     this.getViewMoreItems = this.getViewMoreItems.bind(this);
@@ -218,6 +267,9 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
       const items: DiscoverSectionItem[] = [];
 
       for (const entry of entries) {
+        const categories = (entry.category ?? []).map((c) => c.term).filter(Boolean);
+        if (categories.some((c) => c.toLowerCase() === "novel")) continue;
+
         const title = entry.title?.$t?.trim() || "Sem título";
         const link = entry.link?.find((l) => l.rel === "alternate")?.href || "";
         if (!link) continue;
@@ -226,6 +278,10 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
           cleanThumbnail(entry.media$thumbnail?.url) ||
           extractFirstImgFromHtml(entry.content?.$t) ||
           `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
+
+        const rawContent = entry.content?.$t || "";
+        const synopsis = cheerio.load(rawContent)("#synopsis, p").text().trim();
+        this.seriesCache.set(link, { title, thumb, synopsis, categories });
 
         if (section.id === "updates") {
           items.push({
@@ -298,6 +354,9 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
       const items: SearchResultItem[] = [];
 
       for (const entry of entries) {
+        const categories = (entry.category ?? []).map((c) => c.term).filter(Boolean);
+        if (categories.some((c) => c.toLowerCase() === "novel")) continue;
+
         const title = entry.title?.$t?.trim() || "Sem título";
         const link = entry.link?.find((l) => l.rel === "alternate")?.href || "";
         if (!link) continue;
@@ -306,6 +365,10 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
           cleanThumbnail(entry.media$thumbnail?.url) ||
           extractFirstImgFromHtml(entry.content?.$t) ||
           `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
+
+        const rawContent = entry.content?.$t || "";
+        const synopsis = cheerio.load(rawContent)("#synopsis, p").text().trim();
+        this.seriesCache.set(link, { title, thumb, synopsis, categories });
 
         items.push({
           mangaId: link,
@@ -330,12 +393,41 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
     }
   }
 
+  private async resolveSeriesMeta(mangaUrl: string): Promise<CachedSeriesMeta | undefined> {
+    const cached = this.seriesCache.get(mangaUrl);
+    if (cached) return cached;
+
+    try {
+      const feedUrl = `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(MANGA_CATEGORY)}?alt=json&max-results=50`;
+      const [_, buffer] = await Application.scheduleRequest({ url: feedUrl, method: "GET" });
+      const json: BloggerFeedResponse = JSON.parse(Application.arrayBufferToUTF8String(buffer));
+      for (const entry of json.feed?.entry ?? []) {
+        const link = entry.link?.find((l) => l.rel === "alternate")?.href || "";
+        if (!link) continue;
+        const title = entry.title?.$t?.trim() || "Sem título";
+        const thumb =
+          cleanThumbnail(entry.media$thumbnail?.url) ||
+          extractFirstImgFromHtml(entry.content?.$t) ||
+          "";
+        const categories = (entry.category ?? []).map((c) => c.term).filter(Boolean);
+        const synopsis = cheerio
+          .load(entry.content?.$t || "")("#synopsis, p")
+          .text()
+          .trim();
+        this.seriesCache.set(link, { title, thumb, synopsis, categories });
+      }
+    } catch {
+      // Ignore feed lookup errors
+    }
+    return this.seriesCache.get(mangaUrl);
+  }
+
   async getMangaDetails(mangaId: string): Promise<SourceManga> {
     const url = mangaId.startsWith("http")
       ? mangaId
       : `${BASE_URL}${mangaId.startsWith("/") ? "" : "/"}${mangaId}`;
 
-    const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+    const [res, buffer] = await Application.scheduleRequest({ url, method: "GET" });
     const html = Application.arrayBufferToUTF8String(buffer);
     const $ = cheerio.load(html);
 
@@ -346,11 +438,59 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
 
     title = title.split(" - ")[0]?.trim() || title;
 
+    const isErrorPage =
+      res.status >= 400 ||
+      title.toLowerCase().includes("isto é um erro") ||
+      title.toLowerCase().includes("erro.");
+
+    const meta = await this.resolveSeriesMeta(url);
+    if (isErrorPage && meta) {
+      const genreTags: Tag[] = [];
+      const seenGenres = new Set<string>();
+      for (const g of meta.categories) {
+        const lower = g.toLowerCase();
+        if (
+          !seenGenres.has(lower) &&
+          !["series", "chapter", "capitulo", "capítulo"].includes(lower) &&
+          lower !==
+            meta.title
+              .toLowerCase()
+              .replace(/[:\-–—]/g, "")
+              .replace(/\s+/g, " ")
+              .trim()
+        ) {
+          seenGenres.add(lower);
+          genreTags.push({ id: sanitizeTagId(g), title: g });
+        }
+      }
+      const thumbUrl =
+        meta.thumb ||
+        `https://ui-avatars.com/api/?name=${encodeURIComponent(meta.title)}&background=random`;
+      return {
+        mangaId,
+        mangaInfo: {
+          primaryTitle: meta.title,
+          secondaryTitles: [],
+          thumbnailUrl: thumbUrl,
+          synopsis: meta.synopsis,
+          contentRating: ContentRating.EVERYONE,
+          status: "ongoing",
+          author: "GALAX Scans",
+          artist: "GALAX Scans",
+          tagGroups:
+            genreTags.length > 0 ? [{ id: "genres", title: "Gêneros", tags: genreTags }] : [],
+          artworkUrls: [thumbUrl],
+          shareUrl: url,
+        },
+      };
+    }
+
     const rawThumb =
       $('meta[property="og:image"]').attr("content") ||
       $(".gta-series img, #thumb img, .summary_image img, .post-body img").first().attr("src");
     const thumbnailUrl =
       cleanThumbnail(rawThumb) ||
+      meta?.thumb ||
       `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
 
     const synopsis = (
@@ -434,34 +574,64 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
       ? sourceManga.mangaId
       : `${BASE_URL}${sourceManga.mangaId.startsWith("/") ? "" : "/"}${sourceManga.mangaId}`;
 
-    const [_, buffer] = await Application.scheduleRequest({ url: mangaUrl, method: "GET" });
+    const [res, buffer] = await Application.scheduleRequest({ url: mangaUrl, method: "GET" });
     const html = Application.arrayBufferToUTF8String(buffer);
     const $ = cheerio.load(html);
 
-    const clwdMatch = html.match(/clwd\.run\((["'])(.*?)\1\)/);
-    const latestMatch = html.match(/label\s*=\s*(["'])(.*?)\1/);
-    const catProjectMatch = html.match(/catNameProject\s*=\s*(["'])(.*?)\1/);
-    const labelChap = $(".chapter_get").attr("data-labelchapter")?.trim();
-    const projectLabel =
-      clwdMatch?.[2] ||
-      latestMatch?.[2] ||
-      labelChap ||
-      catProjectMatch?.[2] ||
-      sourceManga.mangaInfo?.primaryTitle;
+    const isErrorPage = res.status >= 400 || html.includes("Opa, isto é um erro");
+    const clwdMatch = !isErrorPage ? html.match(/clwd\.run\((["'])(.*?)\1\)/) : null;
+    const latestMatch = !isErrorPage ? html.match(/label\s*=\s*(["'])(.*?)\1/) : null;
+    const catProjectMatch = !isErrorPage ? html.match(/catNameProject\s*=\s*(["'])(.*?)\1/) : null;
+    const labelChap = !isErrorPage
+      ? $(".chapter_get").attr("data-labelchapter")?.trim()
+      : undefined;
+
+    const meta = await this.resolveSeriesMeta(mangaUrl);
+    const labelCandidates: string[] = [];
+    const pushLabel = (val?: string | null) => {
+      const cleaned = val?.trim();
+      if (cleaned && !labelCandidates.includes(cleaned)) {
+        labelCandidates.push(cleaned);
+      }
+    };
+
+    pushLabel(clwdMatch?.[2]);
+    pushLabel(latestMatch?.[2]);
+    pushLabel(labelChap);
+    pushLabel(catProjectMatch?.[2]);
+    if (meta) {
+      for (const cat of meta.categories) {
+        if (!GENERIC_LABELS.has(cat.toLowerCase())) {
+          pushLabel(cat);
+        }
+      }
+      pushLabel(meta.title);
+      pushLabel(
+        meta.title
+          .replace(/[:\-–—]/g, "")
+          .replace(/\s+/g, " ")
+          .trim(),
+      );
+    }
+    const primaryTitle = sourceManga.mangaInfo?.primaryTitle;
+    if (primaryTitle && !primaryTitle.toLowerCase().includes("erro")) {
+      pushLabel(primaryTitle);
+      pushLabel(
+        primaryTitle
+          .replace(/[:\-–—]/g, "")
+          .replace(/\s+/g, " ")
+          .trim(),
+      );
+    }
 
     let entries: BloggerEntry[] = [];
-
-    const candidates = [
-      projectLabel
-        ? `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(CHAPTER_CATEGORY)}/${encodeURIComponent(projectLabel)}?alt=json&max-results=150`
-        : null,
-      projectLabel
-        ? `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(projectLabel)}?alt=json&max-results=150`
-        : null,
-      sourceManga.mangaInfo?.primaryTitle
-        ? `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(CHAPTER_CATEGORY)}/${encodeURIComponent(sourceManga.mangaInfo.primaryTitle)}?alt=json&max-results=150`
-        : null,
-    ].filter((u): u is string => Boolean(u));
+    const candidates: string[] = [];
+    for (const lbl of labelCandidates) {
+      candidates.push(
+        `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(CHAPTER_CATEGORY)}/${encodeURIComponent(lbl)}?alt=json&max-results=150`,
+        `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(lbl)}?alt=json&max-results=150`,
+      );
+    }
 
     for (const url of candidates) {
       try {
@@ -484,6 +654,10 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
       const link = entry.link?.find((l) => l.rel === "alternate")?.href || "";
       if (!link || seenLinks.has(link)) continue;
       seenLinks.add(link);
+
+      if (entry.content?.$t) {
+        this.chapterContentCache.set(link, entry.content.$t);
+      }
 
       const title = entry.title?.$t?.trim() || "Capítulo";
       const numMatch = title.match(/(\d+(\.\d+)?)/);
@@ -543,8 +717,11 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
       ? chapter.chapterId
       : `${BASE_URL}${chapter.chapterId.startsWith("/") ? "" : "/"}${chapter.chapterId}`;
 
-    const [_, buffer] = await Application.scheduleRequest({ url: chapterUrl, method: "GET" });
-    const html = Application.arrayBufferToUTF8String(buffer);
+    const [res, buffer] = await Application.scheduleRequest({ url: chapterUrl, method: "GET" });
+    const rawHtml = Application.arrayBufferToUTF8String(buffer);
+    const isErrorPage = res.status >= 400 || rawHtml.includes("Opa, isto é um erro");
+    const cachedFeedContent = this.chapterContentCache.get(chapterUrl) || "";
+    const html = isErrorPage && cachedFeedContent ? cachedFeedContent : rawHtml;
     const $ = cheerio.load(html);
 
     const rawText = $("#zeist-raw-data").text().trim();
@@ -704,6 +881,7 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
       "#reader img",
       ".chapter img",
       "div.post-body img",
+      "img",
     ];
 
     for (const sel of selectors) {
@@ -716,6 +894,13 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
         );
       });
       if (pages.length > 0) break;
+    }
+
+    if (pages.length === 0 && cachedFeedContent && html !== cachedFeedContent) {
+      const $feed = cheerio.load(cachedFeedContent);
+      $feed(".separator img, img").each((_, el) => {
+        addPage($feed(el).attr("src") || $feed(el).attr("data-src"));
+      });
     }
 
     return {

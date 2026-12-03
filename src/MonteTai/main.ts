@@ -232,12 +232,26 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
   }
 
   mainRateLimiter = new BasicRateLimiter("main", {
-    numberOfRequests: 10,
-    bufferInterval: 5,
+    numberOfRequests: 2,
+    bufferInterval: 2,
     ignoreImages: true,
   });
 
   mainInterceptor = new MainInterceptor("main");
+
+  private async fetchHtml(url: string): Promise<string> {
+    for (let attempt = 0; attempt < 5; attempt++) {
+      const [res, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+      const html = Application.arrayBufferToUTF8String(buffer);
+      if ((res.status === 429 || html.includes("Error 1015")) && attempt < 4) {
+        await Application.sleep(4);
+        continue;
+      }
+      return html;
+    }
+    const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+    return Application.arrayBufferToUTF8String(buffer);
+  }
 
   async initialise(): Promise<void> {
     this.mainRateLimiter.registerInterceptor();
@@ -312,11 +326,7 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
     try {
       if (section.id === "featured") {
         if (page > 1) return { items: [], metadata: undefined };
-        const [_, buffer] = await Application.scheduleRequest({
-          url: `${BASE_URL}/`,
-          method: "GET",
-        });
-        const html = Application.arrayBufferToUTF8String(buffer);
+        const html = await this.fetchHtml(`${BASE_URL}/`);
         const $ = cheerio.load(html);
         const items: DiscoverSectionItem[] = [];
 
@@ -360,11 +370,7 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
 
       if (section.id === "updates") {
         const url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/page/${page}/`;
-        const [_, buffer] = await Application.scheduleRequest({
-          url,
-          method: "GET",
-        });
-        const html = Application.arrayBufferToUTF8String(buffer);
+        const html = await this.fetchHtml(url);
         const $ = cheerio.load(html);
         const items: DiscoverSectionItem[] = [];
         const seenIds = new Set<string>();
@@ -425,11 +431,7 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
       }
 
       if (section.id === "popular" && page === 1) {
-        const [_, buffer] = await Application.scheduleRequest({
-          url: `${BASE_URL}/`,
-          method: "GET",
-        });
-        const html = Application.arrayBufferToUTF8String(buffer);
+        const html = await this.fetchHtml(`${BASE_URL}/`);
         const $ = cheerio.load(html);
         const items: DiscoverSectionItem[] = [];
         const seenIds = new Set<string>();
@@ -491,11 +493,7 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
         catalogUrl = `${BASE_URL}/manga/?genero=fantasia&pg=${page}`;
       }
 
-      const [_, buffer] = await Application.scheduleRequest({
-        url: catalogUrl,
-        method: "GET",
-      });
-      const html = Application.arrayBufferToUTF8String(buffer);
+      const html = await this.fetchHtml(catalogUrl);
       const $ = cheerio.load(html);
       const items: DiscoverSectionItem[] = [];
       const seenIds = new Set<string>();
@@ -574,13 +572,7 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
       url = `${BASE_URL}/manga/?${params.toString()}`;
     }
 
-    const request = {
-      url,
-      method: "GET",
-    };
-
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const data = Application.arrayBufferToUTF8String(buffer);
+    const data = await this.fetchHtml(url);
     const $ = cheerio.load(data);
     const items: SearchResultItem[] = [];
     const seenIds = new Set<string>();
@@ -631,9 +623,7 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
 
   async getMangaDetails(mangaId: string): Promise<SourceManga> {
     const url = `${BASE_URL}/manga/${mangaId}/`;
-    const request = { url, method: "GET" };
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const data = Application.arrayBufferToUTF8String(buffer);
+    const data = await this.fetchHtml(url);
     const $ = cheerio.load(data);
 
     const title =
@@ -718,12 +708,7 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
     const slug = sourceManga.mangaId;
     let chaptersData = "";
 
-    const pageReq = {
-      url: `${BASE_URL}/manga/${slug}/`,
-      method: "GET",
-    };
-    const [_, pageBuf] = await Application.scheduleRequest(pageReq);
-    const pageData = Application.arrayBufferToUTF8String(pageBuf);
+    const pageData = await this.fetchHtml(`${BASE_URL}/manga/${slug}/`);
     let $ = cheerio.load(pageData);
 
     if ($("a.mtx-chapter-item, li.wp-manga-chapter, li.chapter-item").length === 0) {
@@ -778,9 +763,7 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
     const url = chapter.chapterId.startsWith("http")
       ? chapter.chapterId
       : `${BASE_URL}${chapter.chapterId.startsWith("/") ? "" : "/"}${chapter.chapterId}`;
-    const request = { url, method: "GET" };
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const data = Application.arrayBufferToUTF8String(buffer);
+    const data = await this.fetchHtml(url);
     const $ = cheerio.load(data);
 
     const pages: string[] = [];

@@ -130,11 +130,6 @@ export class GeassComicsExtension implements ExtensionImpl<typeof GeassComicsCon
         type: DiscoverSectionType.simpleCarousel,
       },
       {
-        id: "genre-nacional",
-        title: "Nacionais",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
         id: "all",
         title: "Todas as Obras",
         type: DiscoverSectionType.simpleCarousel,

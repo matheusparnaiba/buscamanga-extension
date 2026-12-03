@@ -74,7 +74,7 @@ export class SuperEcchiExtension implements ExtensionImpl<typeof SuperEcchiConfi
     metadata: number | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
     const page = metadata ?? 1;
-    const url = `${BASE_URL}/index.php?pageId=${page}`;
+    const url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/index.php?pageId=${page}`;
 
     try {
       const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
@@ -86,9 +86,12 @@ export class SuperEcchiExtension implements ExtensionImpl<typeof SuperEcchiConfi
       $(
         ".gallery-content > div.cg, .gallery-content > div.dj, .gallery-content > div.manga, .gallery-content > div.hq, .gallery-content > div.anime, .gallery-content > div.acg",
       ).each((_, el) => {
-        const link = $(el).find("h2 a.titulo-linhas, h2 a, a").first();
+        const link = $(el).find("h2 a.titulo-linhas, h2 a, a[href*='livro.php'], a").first();
         const href = link.attr("href") || "";
-        const title = link.text().trim();
+        const title =
+          $(el).find("h2").first().text().trim() ||
+          link.attr("title")?.trim() ||
+          link.text().trim();
         const img = sanitizeImageUrl($(el).find(".dj-img1 img, img").first().attr("src") || "");
 
         const mangaId = href.replace(/^\/+/, "");
@@ -156,7 +159,10 @@ export class SuperEcchiExtension implements ExtensionImpl<typeof SuperEcchiConfi
       const text = Application.arrayBufferToUTF8String(buffer);
       let suggestions: string[] = [];
       try {
-        suggestions = JSON.parse(text);
+        const parsed = JSON.parse(text);
+        if (Array.isArray(parsed)) {
+          suggestions = parsed;
+        }
       } catch {}
 
       const items: SearchResultItem[] = [];
@@ -174,11 +180,14 @@ export class SuperEcchiExtension implements ExtensionImpl<typeof SuperEcchiConfi
           const $ = cheerio.load(sHtml);
 
           $(
-            ".gallery-content > div.cg, .gallery-content > div.dj, .gallery-content > div.manga, .gallery-content > div.hq",
+            ".gallery-content > div.cg, .gallery-content > div.dj, .gallery-content > div.manga, .gallery-content > div.hq, .gallery-content > div.anime, .gallery-content > div.acg",
           ).each((_, el) => {
-            const link = $(el).find("h2 a.titulo-linhas, h2 a, a").first();
+            const link = $(el).find("h2 a.titulo-linhas, h2 a, a[href*='livro.php'], a").first();
             const href = link.attr("href") || "";
-            const title = link.text().trim();
+            const title =
+              $(el).find("h2").first().text().trim() ||
+              link.attr("title")?.trim() ||
+              link.text().trim();
             const img = sanitizeImageUrl($(el).find(".dj-img1 img, img").first().attr("src") || "");
 
             const mangaId = href.replace(/^\/+/, "");
@@ -195,6 +204,31 @@ export class SuperEcchiExtension implements ExtensionImpl<typeof SuperEcchiConfi
             }
           });
         } catch {}
+      }
+
+      if (items.length === 0) {
+        const term = query.title.trim().toLowerCase();
+        for (let p = 1; p <= 3; p++) {
+          const disc = await this.getDiscoverSectionItems(
+            { id: "latest", title: "", type: DiscoverSectionType.simpleCarousel },
+            p,
+          );
+          for (const item of disc.items) {
+            if (
+              "mangaId" in item &&
+              item.title.toLowerCase().includes(term) &&
+              !seenIds.has(item.mangaId)
+            ) {
+              seenIds.add(item.mangaId);
+              items.push({
+                mangaId: item.mangaId,
+                title: item.title,
+                imageUrl: item.imageUrl,
+              });
+            }
+          }
+          if (items.length >= 10 || !disc.metadata) break;
+        }
       }
 
       return {

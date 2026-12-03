@@ -47,79 +47,91 @@ export type TaiyoSearchMetadata = {
 export interface TaiyoTitleItem {
   title: string;
   language: string;
-  priority: number;
+  priority?: number;
   isMainTitle?: boolean;
-}
-
-export interface TaiyoMediaItem {
-  id: string;
-  titles: TaiyoTitleItem[];
-  synopsis?: string;
-  type?: string;
-  status?: string;
-  mainCoverId?: string;
-  coverId?: string;
-  genres?: string[];
 }
 
 export interface TaiyoSearchHit {
   id: string;
-  titles: TaiyoTitleItem[];
-  synopsis?: string;
   type?: string;
   status?: string;
+  contentRating?: string;
+  tagKeys?: string[];
+  titles?: string[];
+  mainTitle?: {
+    title?: string;
+    language?: string;
+  };
+  mainCoverId?: string;
+  coverUrl?: string;
+}
+
+export interface TaiyoSearchResponse {
+  success?: boolean;
+  data?: TaiyoSearchHit[];
+  meta?: {
+    page?: number;
+    perPage?: number;
+    total?: number;
+  };
+}
+
+export interface TaiyoFeaturedItem {
+  id: string;
+  title?: string;
+  coverUrl?: string;
   mainCoverId?: string;
   coverId?: string;
-  genres?: string[];
+  contentRating?: string;
 }
 
-export interface TaiyoSearchResult {
-  hits: TaiyoSearchHit[];
-  estimatedTotalHits?: number;
-  limit: number;
-  offset: number;
-}
-
-export interface TaiyoMultiSearchResponse {
-  results: TaiyoSearchResult[];
-}
-
-export interface TaiyoTrpcChapter {
+export interface TaiyoLatestMediaChapter {
   id: string;
-  number: number;
   title?: string | null;
-  volume?: number;
-  createdAt: string;
-}
-
-export interface TaiyoTrpcLatestChapter {
-  id: string;
-  createdAt: string;
   number: number;
   volume?: number | null;
-  title?: string | null;
-  uploader?: {
+  createdAt?: string;
+  isExternal?: boolean;
+}
+
+export interface TaiyoLatestMediaItem {
+  id: string;
+  title?: string;
+  coverUrl?: string;
+  contentRating?: string;
+  chapters?: TaiyoLatestMediaChapter[];
+}
+
+export interface TaiyoMediaDetailResponse {
+  success?: boolean;
+  data?: {
     id: string;
-    name: string;
-  };
-  scans?: Array<{
-    id: string;
-    name: string;
-  }>;
-  media: {
-    id: string;
-    coverId?: string;
-    mainTitle: string;
+    type?: string;
+    status?: string;
+    contentRating?: string;
+    synopsis?: Record<string, string> | string;
+    titles?: TaiyoTitleItem[];
+    tags?: Array<{ key: string; isSpoiler?: boolean }>;
+    covers?: Array<{ id?: string; url?: string; isMainCover?: boolean }>;
+    staffs?: Array<{ name?: string; role?: string }>;
   };
 }
 
-export interface TaiyoTrpcResponse {
-  result?: {
-    data?: {
-      json?: {
-        chapters?: TaiyoTrpcChapter[];
-        totalPages?: number;
-      };
-    };
+export interface TaiyoChapterItem {
+  id: string;
+  number: number;
+  title?: string | null;
+  volume?: number | null;
+  language?: string;
+  createdAt?: string;
+  isExternal?: boolean;
+}
+
+export interface TaiyoChapterDetailResponse {
+  success?: boolean;
+  data?: {
+    id: string;
+    mediaId?: string;
+    pages?: Array<{ id?: string; url?: string }>;
   };
 }

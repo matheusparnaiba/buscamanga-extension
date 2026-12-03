@@ -4,7 +4,7 @@ export default {
   name: "Coven Scan",
   description:
     "Extensão da Coven Scan (A scan das Bruxonas) com foco em romances adultos, smut e manhwas.",
-  version: "1.0.0",
+  version: "1.0.1",
   icon: "icon.png",
   language: "pt-br",
   contentRating: ContentRating.MATURE,

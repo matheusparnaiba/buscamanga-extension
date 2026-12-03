@@ -93,6 +93,19 @@ function extractMangaId(url: string): string {
   return clean || url;
 }
 
+function getPreferredCoverUrl($el: cheerio.Cheerio<any>): string {
+  const srcset = $el.attr("srcset");
+  if (srcset) {
+    const candidates = srcset
+      .split(",")
+      .map((s) => s.trim().split(/\s+/)[0] || "")
+      .filter(Boolean);
+    const best = candidates[candidates.length - 1];
+    if (best) return sanitizeImageUrl(best);
+  }
+  return getImageSrc($el);
+}
+
 export class TiaHQPornoExtension implements ExtensionImpl<typeof TiaHQPornoConfig> {
   constructor(public cheerioInstance?: any) {
     this.getHomePageSections = this.getHomePageSections.bind(this);
@@ -163,27 +176,23 @@ export class TiaHQPornoExtension implements ExtensionImpl<typeof TiaHQPornoConfi
     const page = metadata ?? 1;
 
     let url: string;
-    if (section.id === "quadrinhos_eroticos") {
-      url =
-        page === 1
-          ? `${BASE_URL}/categoria/quadrinhos-eroticos/`
-          : `${BASE_URL}/categoria/quadrinhos-eroticos/page/${page}/`;
+    if (section.id === "updates") {
+      url = page === 1 ? `${BASE_URL}/obras/` : `${BASE_URL}/obras/?pagina=${page}`;
     } else if (section.id === "popular") {
-      url =
-        page === 1
-          ? `${BASE_URL}/tag/peitos-grandes/`
-          : `${BASE_URL}/tag/peitos-grandes/page/${page}/`;
+      if (page > 1) return { items: [], metadata: undefined };
+      url = `${BASE_URL}/`;
+    } else if (section.id === "quadrinhos_eroticos") {
+      url = `${BASE_URL}/obras/?tipo=comic&pagina=${page}`;
     } else if (section.id === "parodias") {
-      url = page === 1 ? `${BASE_URL}/tag/parodia/` : `${BASE_URL}/tag/parodia/page/${page}/`;
+      url = `${BASE_URL}/obras/?genero=parodia&pagina=${page}`;
     } else if (section.id === "milf") {
-      url = page === 1 ? `${BASE_URL}/tag/milf/` : `${BASE_URL}/tag/milf/page/${page}/`;
+      url = `${BASE_URL}/obras/?genero=milf&pagina=${page}`;
     } else if (section.id === "creampie") {
-      url = page === 1 ? `${BASE_URL}/tag/creampie/` : `${BASE_URL}/tag/creampie/page/${page}/`;
+      url = `${BASE_URL}/obras/?genero=creampie&pagina=${page}`;
     } else if (section.id === "bunda_grande") {
-      url =
-        page === 1 ? `${BASE_URL}/tag/bunda-grande/` : `${BASE_URL}/tag/bunda-grande/page/${page}/`;
+      url = `${BASE_URL}/obras/?genero=anal&pagina=${page}`;
     } else {
-      url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/page/${page}/`;
+      url = page === 1 ? `${BASE_URL}/obras/` : `${BASE_URL}/obras/?pagina=${page}`;
     }
 
     const request = { url, method: "GET" };
@@ -193,85 +202,80 @@ export class TiaHQPornoExtension implements ExtensionImpl<typeof TiaHQPornoConfi
     const items: DiscoverSectionItem[] = [];
     const seenIds = new Set<string>();
 
-    $("article.quadrinhos-eroticos-card, div.thumb-conteudo").each((_, el) => {
+    let cards = $("article.tc-work-card, div.tc-work-card, .tc-work-card");
+    if (section.id === "popular") {
+      const emAltaSection = $("section.tc-home-section")
+        .filter((_, s) => $(s).find("h2").text().toLowerCase().includes("em alta"))
+        .first();
+      if (emAltaSection.length > 0) {
+        cards = emAltaSection.find(".tc-work-card");
+      }
+    }
+
+    cards.each((_, el) => {
       const card = $(el);
-      const a = card.find("a").first();
+      const a = card.find("a.tc-work-card-title, a.tc-work-card-cover, a[href*='/obras/']").first();
       const href = a.attr("href");
       if (!href) return;
 
-      if (href.startsWith("http") && !href.includes("tiahqporno.com")) return;
-      if (
-        href.includes("/cadastro") ||
-        href.includes("/entrar") ||
-        href.includes("/contato") ||
-        href.includes("/todas-as-tags") ||
-        href.includes("/parodias") ||
-        href.includes("/galeria")
-      ) {
-        return;
-      }
-
       const rawTitle =
-        card.find(".quadrinhos-eroticos-card-title").text().trim() ||
-        card.find(".thumb-titulo").text().trim() ||
+        card.find(".tc-work-card-title").first().text().trim() ||
+        card.find("h3").first().text().trim() ||
+        card.find("img").first().attr("alt")?.trim() ||
         a.attr("title")?.trim() ||
-        a.text().replace(/\s+/g, " ").trim();
+        "";
       const title = cleanTitle(rawTitle);
-      const img = getImageSrc(card.find("img").first());
+      const img = getPreferredCoverUrl(card.find("img").first());
+      const mangaId = extractMangaId(href);
 
-      if (title) {
-        const mangaId = extractMangaId(href);
-        if (!mangaId) return;
+      if (title && mangaId && !seenIds.has(mangaId)) {
+        seenIds.add(mangaId);
 
-        if (!seenIds.has(mangaId)) {
-          seenIds.add(mangaId);
-
-          if (section.id === "popular") {
-            items.push({
-              mangaId,
-              title,
-              imageUrl:
-                img ||
-                "https://ui-avatars.com/api/?name=" +
-                  encodeURIComponent(title) +
-                  "&background=random",
-              type: "prominentCarouselItem",
-              contentRating: ContentRating.EVERYONE,
-            });
-          } else if (section.id === "hqs" || section.id === "creampie") {
-            items.push({
-              mangaId,
-              title,
-              imageUrl:
-                img ||
-                "https://ui-avatars.com/api/?name=" +
-                  encodeURIComponent(title) +
-                  "&background=random",
-              type: "simpleCarouselItem",
-              contentRating: ContentRating.EVERYONE,
-            });
-          } else {
-            items.push({
-              mangaId,
-              title,
-              subtitle: "Completo",
-              chapterId: mangaId,
-              imageUrl:
-                img ||
-                "https://ui-avatars.com/api/?name=" +
-                  encodeURIComponent(title) +
-                  "&background=random",
-              type: "chapterUpdatesCarouselItem",
-              contentRating: ContentRating.EVERYONE,
-            });
-          }
+        if (section.id === "quadrinhos_eroticos") {
+          items.push({
+            mangaId,
+            title,
+            imageUrl:
+              img ||
+              "https://ui-avatars.com/api/?name=" +
+                encodeURIComponent(title) +
+                "&background=random",
+            type: "prominentCarouselItem",
+            contentRating: ContentRating.ADULT,
+          });
+        } else if (section.id === "updates") {
+          items.push({
+            mangaId,
+            title,
+            subtitle: "Atualizado",
+            chapterId: `${mangaId}/capitulo-1`,
+            imageUrl:
+              img ||
+              "https://ui-avatars.com/api/?name=" +
+                encodeURIComponent(title) +
+                "&background=random",
+            type: "chapterUpdatesCarouselItem",
+            contentRating: ContentRating.ADULT,
+          });
+        } else {
+          items.push({
+            mangaId,
+            title,
+            imageUrl:
+              img ||
+              "https://ui-avatars.com/api/?name=" +
+                encodeURIComponent(title) +
+                "&background=random",
+            type: "simpleCarouselItem",
+            contentRating: ContentRating.ADULT,
+          });
         }
       }
     });
 
     return {
       items,
-      metadata: items.length > 0 ? page + 1 : undefined,
+      metadata: section.id === "popular" ? undefined : items.length >= 20 ? page + 1 : undefined,
     };
   }
 
@@ -293,28 +297,13 @@ export class TiaHQPornoExtension implements ExtensionImpl<typeof TiaHQPornoConfi
       query.metadata?.category && query.metadata.category !== "all" ? query.metadata.category : "";
 
     let url: string;
-    if (category.startsWith("parodia:")) {
-      const parodiaSlug = category.replace("parodia:", "");
-      url =
-        page === 1
-          ? `${BASE_URL}/parodia/${parodiaSlug}/`
-          : `${BASE_URL}/parodia/${parodiaSlug}/page/${page}/`;
-      if (title) {
-        url += `?s=${encodeURIComponent(title)}`;
-      }
-    } else if (category.startsWith("tag:")) {
-      const tagSlug = category.replace("tag:", "");
-      url = page === 1 ? `${BASE_URL}/tag/${tagSlug}/` : `${BASE_URL}/tag/${tagSlug}/page/${page}/`;
-      if (title) {
-        url += `?s=${encodeURIComponent(title)}`;
-      }
-    } else if (title) {
-      url =
-        page === 1
-          ? `${BASE_URL}/?s=${encodeURIComponent(title)}`
-          : `${BASE_URL}/page/${page}/?s=${encodeURIComponent(title)}`;
+    if (title) {
+      url = `${BASE_URL}/buscar/?q=${encodeURIComponent(title)}&pagina=${page}`;
+    } else if (category.startsWith("parodia:") || category.startsWith("tag:")) {
+      const slug = category.replace(/^(?:parodia|tag):/, "");
+      url = `${BASE_URL}/obras/?genero=${encodeURIComponent(slug)}&pagina=${page}`;
     } else {
-      url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/page/${page}/`;
+      url = `${BASE_URL}/obras/?pagina=${page}`;
     }
 
     const request = { url, method: "GET" };
@@ -324,100 +313,85 @@ export class TiaHQPornoExtension implements ExtensionImpl<typeof TiaHQPornoConfi
     const items: SearchResultItem[] = [];
     const seenIds = new Set<string>();
 
-    $("article.quadrinhos-eroticos-card, div.thumb-conteudo").each((_, el) => {
+    $(".tc-work-card").each((_, el) => {
       const card = $(el);
-      const a = card.find("a").first();
+      const a = card.find("a.tc-work-card-title, a.tc-work-card-cover, a[href*='/obras/']").first();
       const href = a.attr("href");
       if (!href) return;
 
-      if (href.startsWith("http") && !href.includes("tiahqporno.com")) return;
-      if (
-        href.includes("/cadastro") ||
-        href.includes("/entrar") ||
-        href.includes("/contato") ||
-        href.includes("/todas-as-tags") ||
-        href.includes("/parodias") ||
-        href.includes("/galeria")
-      ) {
-        return;
-      }
-
       const rawTitle =
-        card.find(".quadrinhos-eroticos-card-title").text().trim() ||
-        card.find(".thumb-titulo").text().trim() ||
+        card.find(".tc-work-card-title").first().text().trim() ||
+        card.find("h3").first().text().trim() ||
+        card.find("img").first().attr("alt")?.trim() ||
         a.attr("title")?.trim() ||
-        a.text().replace(/\s+/g, " ").trim();
+        "";
       const itemTitle = cleanTitle(rawTitle);
-      const img = getImageSrc(card.find("img").first());
+      const img = getPreferredCoverUrl(card.find("img").first());
+      const mangaId = extractMangaId(href);
 
-      if (itemTitle) {
-        const mangaId = extractMangaId(href);
-        if (!mangaId) return;
-
-        if (!seenIds.has(mangaId)) {
-          seenIds.add(mangaId);
-          items.push({
-            mangaId,
-            title: itemTitle,
-            subtitle: "Completo",
-            imageUrl:
-              img ||
-              "https://ui-avatars.com/api/?name=" +
-                encodeURIComponent(itemTitle) +
-                "&background=random",
-            contentRating: ContentRating.EVERYONE,
-          });
-        }
+      if (itemTitle && mangaId && !seenIds.has(mangaId)) {
+        seenIds.add(mangaId);
+        items.push({
+          mangaId,
+          title: itemTitle,
+          imageUrl:
+            img ||
+            "https://ui-avatars.com/api/?name=" +
+              encodeURIComponent(itemTitle) +
+              "&background=random",
+          contentRating: ContentRating.ADULT,
+        });
       }
     });
 
     return {
       items,
-      metadata: items.length > 0 ? page + 1 : undefined,
+      metadata: items.length >= 20 ? page + 1 : undefined,
     };
   }
 
   async getMangaDetails(mangaId: string): Promise<SourceManga> {
-    const url = `${BASE_URL}/${mangaId}/`;
+    const cleanId = mangaId.replace(/^\/+|\/+$/g, "");
+    const pathId = cleanId.includes("/") ? cleanId : `obras/${cleanId}`;
+    const url = `${BASE_URL}/${pathId}/`;
     const request = { url, method: "GET" };
     const [_, buffer] = await Application.scheduleRequest(request);
     const data = Application.arrayBufferToUTF8String(buffer);
     const $ = cheerio.load(data);
 
     const rawTitle =
-      $("h1").first().text().replace(/\s+/g, " ").trim() || mangaId.replace(/-/g, " ");
+      $("h1").first().text().replace(/\s+/g, " ").trim() ||
+      pathId.replace(/^obras\//, "").replace(/-/g, " ");
     const title = cleanTitle(rawTitle);
 
-    const image = getImageSrc(
-      $(
-        ".post-capa img, img.attachment-post-thumbnail, .quadrinhos-eroticos-cover img, .wp-post-image, ul.post-fotos img",
-      ).first(),
+    const image = getPreferredCoverUrl(
+      $(".tc-cover-image, .wp-post-image, .post-capa img, img.attachment-post-thumbnail").first(),
     );
     const thumbnailUrl =
       image ||
       "https://ui-avatars.com/api/?name=" + encodeURIComponent(title) + "&background=random";
 
     const synopsis =
-      $(".post-box p")
-        .filter(
-          (_, el) =>
-            !$(el).text().includes("18 anos") &&
-            !$(el).text().includes("direitos") &&
-            !$(el).text().includes("votos"),
-        )
-        .first()
-        .text()
-        .trim() || "Obra completa disponível no Tia HQ Pornô.";
+      $("p")
+        .map((_, el) => $(el).text().trim())
+        .get()
+        .find(
+          (t) =>
+            t.length > 30 &&
+            !t.includes("18 anos") &&
+            !t.includes("direitos") &&
+            !t.includes("Digite pelo menos") &&
+            !t.includes("Entre e escolha"),
+        ) || "Obra disponível no Tia HQ Pornô.";
 
     const author =
-      $("a[href*='/autor/']").first().text().trim() ||
-      $("a[href*='/artista/']").first().text().trim() ||
+      $("a[href*='estudio='], a[href*='/autor/'], a[href*='/artista/']").first().text().trim() ||
       "Tia HQ Pornô";
 
     const genres: Tag[] = [];
     const seenGenres = new Set<string>();
 
-    $("a[href*='/tag/'], a[href*='/parodia/']").each((_, el) => {
+    $("a[href*='genero='], a[href*='/tag/'], a[href*='/parodia/']").each((_, el) => {
       const g = $(el).text().trim();
       if (g && !g.toLowerCase().includes("obra") && !g.includes("(") && !g.includes(")")) {
         const id = sanitizeTagId(g);
@@ -429,14 +403,14 @@ export class TiaHQPornoExtension implements ExtensionImpl<typeof TiaHQPornoConfi
     });
 
     return {
-      mangaId,
+      mangaId: pathId,
       mangaInfo: {
         primaryTitle: title,
         secondaryTitles: [],
         thumbnailUrl,
         synopsis,
-        contentRating: ContentRating.EVERYONE,
-        status: "completed",
+        contentRating: ContentRating.ADULT,
+        status: "ongoing",
         author,
         tagGroups: [{ id: "genres", title: "Tags", tags: genres }],
         artworkUrls: image ? [image] : [thumbnailUrl],
@@ -446,21 +420,58 @@ export class TiaHQPornoExtension implements ExtensionImpl<typeof TiaHQPornoConfi
   }
 
   async getChapters(sourceManga: SourceManga, _sinceDate?: Date): Promise<Chapter[]> {
-    return [
-      {
-        chapterId: sourceManga.mangaId,
+    const cleanId = sourceManga.mangaId.replace(/^\/+|\/+$/g, "");
+    const pathId = cleanId.includes("/") ? cleanId : `obras/${cleanId}`;
+    const url = `${BASE_URL}/${pathId}/`;
+    const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+    const $ = cheerio.load(Application.arrayBufferToUTF8String(buffer));
+
+    const chapters: Chapter[] = [];
+    const seen = new Set<string>();
+
+    $("a[href*='/capitulo-']").each((index, el) => {
+      const href = $(el).attr("href") || "";
+      const text = $(el).text().replace(/\s+/g, " ").trim();
+      if (!href || text.toLowerCase().includes("começar a ler")) return;
+
+      const chapterId = extractMangaId(href);
+      if (!chapterId || seen.has(chapterId)) return;
+      seen.add(chapterId);
+
+      const numMatch = chapterId.match(/capitulo-(\d+(?:[.,-]\d+)?)/i);
+      const chapNum = numMatch?.[1]
+        ? parseFloat(numMatch[1].replace("-", ".").replace(",", "."))
+        : index + 1;
+
+      chapters.push({
+        chapterId,
         sourceManga,
         langCode: "PT-BR",
-        chapNum: 1,
-        title: "Capítulo Único",
+        chapNum,
+        title: text.replace(/→$/, "").trim() || `Capítulo ${chapNum}`,
         volume: 0,
-        publishDate: new Date(),
-      },
-    ];
+      });
+    });
+
+    if (chapters.length === 0) {
+      return [
+        {
+          chapterId: `${pathId}/capitulo-1`,
+          sourceManga,
+          langCode: "PT-BR",
+          chapNum: 1,
+          title: "Capítulo Único",
+          volume: 0,
+        },
+      ];
+    }
+
+    return chapters.sort((a, b) => b.chapNum - a.chapNum);
   }
 
   async getChapterDetails(chapter: Chapter): Promise<ChapterDetails> {
-    const url = `${BASE_URL}/${chapter.sourceManga.mangaId}/`;
+    const cleanId = chapter.chapterId.replace(/^\/+|\/+$/g, "");
+    const url = cleanId.startsWith("http") ? cleanId : `${BASE_URL}/${cleanId}/`;
     const request = { url, method: "GET" };
     const [_, buffer] = await Application.scheduleRequest(request);
     const data = Application.arrayBufferToUTF8String(buffer);
@@ -469,20 +480,24 @@ export class TiaHQPornoExtension implements ExtensionImpl<typeof TiaHQPornoConfi
     const pages: string[] = [];
     const seenPages = new Set<string>();
 
-    $("ul.post-fotos li a img, .post-fotos img, div.post-box img").each((_, el) => {
-      const src = getImageSrc($(el));
-      if (
-        src &&
-        src.startsWith("http") &&
-        !src.includes("logo") &&
-        !src.includes("banner") &&
-        !src.includes("avatar") &&
-        !seenPages.has(src)
-      ) {
-        seenPages.add(src);
-        pages.push(src);
-      }
-    });
+    $("img.tc-reader-page, ul.post-fotos li a img, .post-fotos img, div.post-box img").each(
+      (_, el) => {
+        const raw = $(el).attr("data-tc-src") || $(el).attr("data-src") || $(el).attr("src") || "";
+        const src = sanitizeImageUrl(raw);
+        if (
+          src &&
+          src.startsWith("http") &&
+          !src.startsWith("data:") &&
+          !src.includes("logo") &&
+          !src.includes("banner") &&
+          !src.includes("avatar") &&
+          !seenPages.has(src)
+        ) {
+          seenPages.add(src);
+          pages.push(src);
+        }
+      },
+    );
 
     return {
       id: chapter.chapterId,

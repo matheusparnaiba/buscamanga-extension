@@ -335,8 +335,8 @@ export class FlowerMangaExtension implements ExtensionImpl<typeof ContentTemplat
           ? `${BASE_URL}/manga/?m_orderby=views`
           : `${BASE_URL}/manga/page/${page}/?m_orderby=views`
         : page === 1
-          ? `${BASE_URL}/manga/?m_orderby=latest`
-          : `${BASE_URL}/manga/page/${page}/?m_orderby=latest`;
+          ? `${BASE_URL}/`
+          : `${BASE_URL}/page/${page}/`;
 
     const request = {
       url,
@@ -466,7 +466,9 @@ export class FlowerMangaExtension implements ExtensionImpl<typeof ContentTemplat
     const statusParam = status ? `&status[]=${encodeURIComponent(status)}` : "";
 
     const url = title
-      ? `${BASE_URL}/page/${page}/?s=${encodeURIComponent(title)}&post_type=wp-manga&m_orderby=${orderBy}${genreParam}${statusParam}`
+      ? page === 1
+        ? `${BASE_URL}/?s=${encodeURIComponent(title)}&post_type=wp-manga&m_orderby=${orderBy}${genreParam}${statusParam}`
+        : `${BASE_URL}/page/${page}/?s=${encodeURIComponent(title)}&post_type=wp-manga&m_orderby=${orderBy}${genreParam}${statusParam}`
       : `${BASE_URL}/manga/page/${page}/?m_orderby=${orderBy}${genreParam}${statusParam}`;
 
     const request = {

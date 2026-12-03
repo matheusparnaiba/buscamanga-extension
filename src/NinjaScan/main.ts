@@ -293,16 +293,23 @@ export class NinjaScanExtension implements ExtensionImpl<typeof ContentTemplateC
     const html = Application.arrayBufferToUTF8String(buffer);
     const $ = cheerio.load(html);
 
-    const title =
-      $("div.post-title h1, h1.entry-title, .post-title h3")
+    const $titleEl = $("div.post-title h1, h1.entry-title, .post-title h3, h1").first().clone();
+    $titleEl.find("span").remove();
+    const title = $titleEl.text().replace(/\s+/g, " ").trim() || mangaId;
+    const img = getImageSrc($("div.summary_image img, div.tab-summary img").first());
+    const description =
+      $(
+        "div.description-summary .summary__content, div.description-summary, div.summary__content, div.manga-excerpt, div.manga-summary",
+      )
         .first()
         .text()
         .replace(/\s+/g, " ")
-        .trim() || mangaId;
-    const img = getImageSrc($("div.summary_image img, div.tab-summary img").first());
-    const description = $("div.description-summary, div.summary__content, div.manga-excerpt")
-      .text()
-      .trim();
+        .trim() ||
+      $("main p, article p")
+        .filter((_, p) => $(p).text().trim().length > 40)
+        .first()
+        .text()
+        .trim();
 
     const author =
       $("div.author-content a, div.summary-heading:contains('Autor') + div a")
@@ -368,7 +375,7 @@ export class NinjaScanExtension implements ExtensionImpl<typeof ContentTemplateC
       html = Application.arrayBufferToUTF8String(buffer);
 
       // If chapter list is loaded via AJAX
-      if (!html.includes("wp-manga-chapter")) {
+      if (cheerio.load(html)("li.wp-manga-chapter").length === 0) {
         const ajaxUrl = `${mangaUrl}ajax/chapters/`;
         const [__, ajaxBuffer] = await Application.scheduleRequest({
           url: ajaxUrl,
@@ -376,7 +383,7 @@ export class NinjaScanExtension implements ExtensionImpl<typeof ContentTemplateC
           headers: { "X-Requested-With": "XMLHttpRequest" },
         });
         const ajaxHtml = Application.arrayBufferToUTF8String(ajaxBuffer);
-        if (ajaxHtml.includes("wp-manga-chapter")) {
+        if (cheerio.load(ajaxHtml)("li.wp-manga-chapter").length > 0) {
           html = ajaxHtml;
         }
       }

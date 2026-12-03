@@ -103,9 +103,12 @@ export class HipercoolExtension
     await this.ensureSession();
   }
 
-  private async ensureSession(): Promise<void> {
+  private async ensureSession(force = false): Promise<void> {
+    if (force) {
+      Application.setState(undefined, "hipercool_st_cookie");
+    }
     const cookie = Application.getState("hipercool_st_cookie") as string | undefined;
-    if (!cookie) {
+    if (!cookie || force) {
       try {
         await Application.scheduleRequest({
           url: BASE_URL,
@@ -120,6 +123,29 @@ export class HipercoolExtension
         // Ignora erro inicial de handshake de sessão
       }
     }
+  }
+
+  private async fetchTrpc(url: string, retried = false): Promise<any> {
+    await this.ensureSession();
+    const [response, buffer] = await Application.scheduleRequest({
+      url,
+      method: "GET",
+      headers: {
+        "x-flux-node": "G2ZsDdWhUwdU82Vw",
+        referer: `${BASE_URL}/`,
+      },
+    });
+    const jsonText = Application.arrayBufferToUTF8String(buffer);
+    if (response.status === 401 && !retried) {
+      await this.ensureSession(true);
+      return this.fetchTrpc(url, true);
+    }
+    const parsed = JSON.parse(jsonText);
+    if (!retried && parsed?.error && String(parsed.error).toLowerCase().includes("unauthorized")) {
+      await this.ensureSession(true);
+      return this.fetchTrpc(url, true);
+    }
+    return parsed;
   }
 
   async getSettingsForm(): Promise<Form> {
@@ -220,17 +246,7 @@ export class HipercoolExtension
     const url = `${BASE_URL}/api/trpc/search.query?batch=1&input=${encodeURIComponent(JSON.stringify(trpcInput))}`;
 
     try {
-      const [_, buffer] = await Application.scheduleRequest({
-        url,
-        method: "GET",
-        headers: {
-          "x-flux-node": "G2ZsDdWhUwdU82Vw",
-          referer: `${BASE_URL}/`,
-        },
-      });
-
-      const jsonText = Application.arrayBufferToUTF8String(buffer);
-      const data = JSON.parse(jsonText);
+      const data = await this.fetchTrpc(url);
       const wrapper: HipercoolSearchWrapperDto = data[0]?.result?.data?.json ?? { hits: [] };
       const hits = wrapper.hits ?? [];
 
@@ -324,17 +340,7 @@ export class HipercoolExtension
     const url = `${BASE_URL}/api/trpc/search.query?batch=1&input=${encodeURIComponent(JSON.stringify(trpcInput))}`;
 
     try {
-      const [_, buffer] = await Application.scheduleRequest({
-        url,
-        method: "GET",
-        headers: {
-          "x-flux-node": "G2ZsDdWhUwdU82Vw",
-          referer: `${BASE_URL}/`,
-        },
-      });
-
-      const jsonText = Application.arrayBufferToUTF8String(buffer);
-      const data = JSON.parse(jsonText);
+      const data = await this.fetchTrpc(url);
       const wrapper: HipercoolSearchWrapperDto = data[0]?.result?.data?.json ?? { hits: [] };
       const hits = wrapper.hits ?? [];
 
@@ -370,17 +376,7 @@ export class HipercoolExtension
 
     const url = `${BASE_URL}/api/trpc/auth.me,series.bySlugWithGenres?batch=1&input=${encodeURIComponent(JSON.stringify(trpcInput))}`;
 
-    const [_, buffer] = await Application.scheduleRequest({
-      url,
-      method: "GET",
-      headers: {
-        "x-flux-node": "G2ZsDdWhUwdU82Vw",
-        referer: `${BASE_URL}/`,
-      },
-    });
-
-    const jsonText = Application.arrayBufferToUTF8String(buffer);
-    const data = JSON.parse(jsonText);
+    const data = await this.fetchTrpc(url);
     const manga: HipercoolMangaHitDto = data[1]?.result?.data?.json;
 
     if (!manga) {
@@ -472,17 +468,7 @@ export class HipercoolExtension
 
     const url = `${BASE_URL}/api/trpc/auth.me,series.chapters?batch=1&input=${encodeURIComponent(JSON.stringify(trpcInput))}`;
 
-    const [_, buffer] = await Application.scheduleRequest({
-      url,
-      method: "GET",
-      headers: {
-        "x-flux-node": "G2ZsDdWhUwdU82Vw",
-        referer: `${BASE_URL}/`,
-      },
-    });
-
-    const jsonText = Application.arrayBufferToUTF8String(buffer);
-    const data = JSON.parse(jsonText);
+    const data = await this.fetchTrpc(url);
     const lastEl = data[data.length - 1];
     const chaptersData: HipercoolChapterDto[] = lastEl?.result?.data?.json ?? [];
 
@@ -536,17 +522,7 @@ export class HipercoolExtension
 
     const url = `${BASE_URL}/api/trpc/auth.me,series.bySlug,reader.chapterPages?batch=1&input=${encodeURIComponent(JSON.stringify(trpcInput))}`;
 
-    const [_, buffer] = await Application.scheduleRequest({
-      url,
-      method: "GET",
-      headers: {
-        "x-flux-node": "G2ZsDdWhUwdU82Vw",
-        referer: `${BASE_URL}/`,
-      },
-    });
-
-    const jsonText = Application.arrayBufferToUTF8String(buffer);
-    const data = JSON.parse(jsonText);
+    const data = await this.fetchTrpc(url);
     const lastEl = data[data.length - 1];
     const pagesDto: HipercoolPageDto[] = lastEl?.result?.data?.json ?? [];
 

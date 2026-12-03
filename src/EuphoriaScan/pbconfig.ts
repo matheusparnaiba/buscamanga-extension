@@ -4,7 +4,7 @@ export default {
   name: "Euphoria Scan",
   description:
     "Extensão oficial da Euphoria Scan especializada em pornhwas, webtoons e manhwas adultos.",
-  version: "1.0.0",
+  version: "1.0.1",
   icon: "icon.png",
   language: "pt-br",
   contentRating: ContentRating.MATURE,

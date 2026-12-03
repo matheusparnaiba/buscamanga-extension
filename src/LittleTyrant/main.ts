@@ -187,12 +187,20 @@ export class LittleTyrantExtension implements ExtensionImpl<typeof ContentTempla
       const seenIds = new Set<string>();
 
       $(
-        "div.page-item-detail, div.manga, div.col-6.col-md-3, div.col-6.col-md-2, div.badge-pos-1, article, div.c-tabs-item__content",
+        "a.cal-manga-card, div.card-hunters, div.lt-ranking-track a, div.page-item-detail, div.manga, div.col-6.col-md-3, div.col-6.col-md-2, div.badge-pos-1, article, div.c-tabs-item__content",
       ).each((_, el) => {
-        const link = $(el).find(`a[href*='/${MANGA_SUB}/']`).first();
+        const link = $(el).is(`a[href*='/${MANGA_SUB}/']`)
+          ? $(el)
+          : $(el).find(`a[href*='/${MANGA_SUB}/']`).first();
         const href = link.attr("href") || "";
         const title =
-          $(el).find(".post-title a, h3 a, h5 a, .heading a").first().text().trim() ||
+          $(el)
+            .find(".cal-manga-title, .post-title a, h3 a, h4 a, h5 a, .heading a, h3, h4")
+            .first()
+            .text()
+            .trim() ||
+          link.attr("title")?.trim() ||
+          $(el).find("img").first().attr("alt")?.trim() ||
           link.text().trim();
         const img = getImageSrc($(el).find("img").first());
 
@@ -202,7 +210,7 @@ export class LittleTyrantExtension implements ExtensionImpl<typeof ContentTempla
         if (mangaId && title && !seenIds.has(mangaId)) {
           seenIds.add(mangaId);
           const chapLink = $(el)
-            .find("span.chapter a, div.list-chapter div.chapter-item a")
+            .find("span.chapter a, div.list-chapter div.chapter-item a, .cal-manga-chap")
             .first();
           const subtitle = chapLink.text().trim() || undefined;
 
@@ -233,7 +241,10 @@ export class LittleTyrantExtension implements ExtensionImpl<typeof ContentTempla
     metadata: number | undefined,
   ): Promise<PagedResults<SearchResultItem>> {
     const page = metadata ?? 1;
-    let url = `${BASE_URL}/page/${page}/?s=${encodeURIComponent(query.title || "")}&post_type=wp-manga`;
+    let url =
+      page === 1
+        ? `${BASE_URL}/?s=${encodeURIComponent(query.title || "")}&post_type=wp-manga`
+        : `${BASE_URL}/page/${page}/?s=${encodeURIComponent(query.title || "")}&post_type=wp-manga`;
 
     if (query.metadata?.orderBy) {
       url += `&m_orderby=${query.metadata.orderBy}`;
@@ -253,12 +264,15 @@ export class LittleTyrantExtension implements ExtensionImpl<typeof ContentTempla
       const seenIds = new Set<string>();
 
       $(
-        "div.c-tabs-item__content, div.row.c-tabs-item__content, div.page-item-detail, div.manga",
+        "div.c-tabs-item__content, div.row.c-tabs-item__content, div.card-hunters, div.page-item-detail, div.manga",
       ).each((_, el) => {
         const link = $(el).find(`a[href*='/${MANGA_SUB}/']`).first();
         const href = link.attr("href") || "";
         const title =
-          $(el).find(".post-title a, h3 a, h4 a").first().text().trim() || link.text().trim();
+          $(el).find(".post-title a, h3 a, h4 a, h5 a").first().text().trim() ||
+          link.attr("title")?.trim() ||
+          $(el).find("img").first().attr("alt")?.trim() ||
+          link.text().trim();
         const img = getImageSrc($(el).find("img").first());
 
         const idMatch = href.match(new RegExp(`/${MANGA_SUB}/([^/]+)`));
@@ -368,7 +382,7 @@ export class LittleTyrantExtension implements ExtensionImpl<typeof ContentTempla
       html = Application.arrayBufferToUTF8String(buffer);
 
       // If chapter list is loaded via AJAX
-      if (!html.includes("wp-manga-chapter")) {
+      if (cheerio.load(html)("li.wp-manga-chapter").length === 0) {
         const ajaxUrl = `${mangaUrl}ajax/chapters/`;
         const [__, ajaxBuffer] = await Application.scheduleRequest({
           url: ajaxUrl,
@@ -376,7 +390,7 @@ export class LittleTyrantExtension implements ExtensionImpl<typeof ContentTempla
           headers: { "X-Requested-With": "XMLHttpRequest" },
         });
         const ajaxHtml = Application.arrayBufferToUTF8String(ajaxBuffer);
-        if (ajaxHtml.includes("wp-manga-chapter")) {
+        if (cheerio.load(ajaxHtml)("li.wp-manga-chapter").length > 0) {
           html = ajaxHtml;
         }
       }
@@ -430,32 +444,93 @@ export class LittleTyrantExtension implements ExtensionImpl<typeof ContentTempla
   }
 
   async getChapterDetails(chapter: Chapter): Promise<ChapterDetails> {
-    let url = chapter.chapterId.startsWith("http")
+    const url = chapter.chapterId.startsWith("http")
       ? chapter.chapterId
       : `${BASE_URL}/${chapter.chapterId}/`;
 
     const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
     const html = Application.arrayBufferToUTF8String(buffer);
-    const $ = cheerio.load(html);
     const pages: string[] = [];
     const seenPages = new Set<string>();
 
-    $(
-      "div.page-break img, div.reading-content img, img.wp-manga-chapter-img, canvas.protected-chapter-canvas[data-page-url], div.entry-content img",
-    ).each((_, el) => {
-      const src =
-        $(el).attr("data-page-url") ||
-        $(el).attr("data-src") ||
-        $(el).attr("data-lazy-src") ||
-        $(el).attr("src") ||
-        "";
+    const proxyMatch = html.match(/var\s+_proxyUrls\s*=\s*(\[[^\]]+\])/);
+    if (proxyMatch?.[1]) {
+      try {
+        const proxyUrls = JSON.parse(proxyMatch[1]) as string[];
+        if (Array.isArray(proxyUrls) && proxyUrls.length > 0) {
+          const hex = "0123456789abcdef";
+          let nonce = "";
+          for (let i = 0; i < 48; i++) {
+            nonce += hex[Math.floor(Math.random() * 16)];
+          }
+          const themeMatch = html.match(/var\s+_themePath\s*=\s*"([^"]+)"/);
+          const themePath = (themeMatch?.[1] || "/wp-content/themes/madara2").replace(/\\\//g, "/");
+          const gkUrl = `${themePath.startsWith("http") ? themePath : BASE_URL + themePath}/gatekeeper.php?t=${Date.now()}&browser_nonce=${encodeURIComponent(nonce)}`;
 
-      const cleanSrc = sanitizeImageUrl(src);
-      if (cleanSrc && !cleanSrc.startsWith("data:") && !seenPages.has(cleanSrc)) {
-        seenPages.add(cleanSrc);
-        pages.push(cleanSrc);
+          const [gkRes, gkBuf] = await Application.scheduleRequest({
+            url: gkUrl,
+            method: "GET",
+            headers: {
+              referer: url,
+              "x-reader-sec": "tiraninha-web",
+              "sec-fetch-site": "same-origin",
+              "sec-fetch-mode": "cors",
+              "sec-fetch-dest": "empty",
+              cookie: `lt_browser_nonce=${nonce}`,
+            },
+          });
+
+          if (gkRes.status === 200) {
+            const gkData = JSON.parse(Application.arrayBufferToUTF8String(gkBuf)) as {
+              token?: string;
+            };
+            const token = gkData?.token || "";
+            const payload = token.split(".")[1] || "";
+            const key = payload.substring(4, 20);
+            if (token && key) {
+              Application.setState(nonce, "lt_browser_nonce");
+              Application.setState(token, "lt_sec_val");
+              Application.setState(key, "lt_xor_key");
+              Application.setState(url, "lt_referer");
+
+              for (const p of proxyUrls) {
+                if (typeof p === "string" && p.trim()) {
+                  const full = p.startsWith("http")
+                    ? p
+                    : `${BASE_URL}${p.startsWith("/") ? "" : "/"}${p}`;
+                  if (!seenPages.has(full)) {
+                    seenPages.add(full);
+                    pages.push(full);
+                  }
+                }
+              }
+            }
+          }
+        }
+      } catch {
+        // Fallback to standard selectors below
       }
-    });
+    }
+
+    if (pages.length === 0) {
+      const $ = cheerio.load(html);
+      $(
+        "div.page-break img, div.reading-content img, img.wp-manga-chapter-img, canvas.protected-chapter-canvas[data-page-url], div.entry-content img",
+      ).each((_, el) => {
+        const src =
+          $(el).attr("data-page-url") ||
+          $(el).attr("data-src") ||
+          $(el).attr("data-lazy-src") ||
+          $(el).attr("src") ||
+          "";
+
+        const cleanSrc = sanitizeImageUrl(src);
+        if (cleanSrc && !cleanSrc.startsWith("data:") && !seenPages.has(cleanSrc)) {
+          seenPages.add(cleanSrc);
+          pages.push(cleanSrc);
+        }
+      });
+    }
 
     return {
       id: chapter.chapterId,

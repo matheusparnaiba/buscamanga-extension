@@ -3,12 +3,26 @@ import { PaperbackInterceptor, type Request, type Response } from "@paperback/ty
 
 export class MainInterceptor extends PaperbackInterceptor {
   override async interceptRequest(request: Request): Promise<Request> {
-    request.headers = {
+    const isImage =
+      /\.(jpg|jpeg|png|webp|gif|ico|avif)((\?|#).*)?$/i.test(request.url) ||
+      request.url.includes("cdn.taiyo.moe");
+
+    const headers: Record<string, string> = {
       ...request.headers,
       referer: "https://taiyo.moe/",
-      origin: "https://taiyo.moe",
       "user-agent": await Application.getDefaultUserAgent(),
+      accept:
+        request.headers?.["accept"] ??
+        (isImage
+          ? "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8"
+          : "application/json, text/plain, */*"),
     };
+
+    if (request.method && request.method.toUpperCase() !== "GET") {
+      headers["origin"] = "https://taiyo.moe";
+    }
+
+    request.headers = headers;
     return request;
   }
 

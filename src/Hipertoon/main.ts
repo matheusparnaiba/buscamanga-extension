@@ -84,6 +84,38 @@ export class HipertoonExtension implements ExtensionImpl<typeof ContentTemplateC
         }
       }
     }
+
+    await this.ensureSession();
+  }
+
+  private async ensureSession(force = false): Promise<void> {
+    if (force) {
+      Application.setState(undefined, "hipertoon_st_cookie");
+    }
+    const existing = Application.getState("hipertoon_st_cookie") as string | undefined;
+    if (existing && !force) return;
+
+    try {
+      const [res, buf] = await Application.scheduleRequest({
+        url: "https://hipertoon.com/",
+        method: "GET",
+        headers: {
+          referer: "https://hipertoon.com/",
+          accept: "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8",
+        },
+      });
+      const text = Application.arrayBufferToUTF8String(buf);
+      if (
+        res.status === 403 ||
+        res.status === 503 ||
+        text.includes("Just a moment...") ||
+        text.includes("_cf_chl_opt")
+      ) {
+        return;
+      }
+    } catch {
+      // Ignora erro inicial de handshake de sessão
+    }
   }
 
   async saveCloudflareBypassCookies(cookies: Cookie[]): Promise<void> {
@@ -164,7 +196,8 @@ export class HipertoonExtension implements ExtensionImpl<typeof ContentTemplateC
     };
   }
 
-  private async fetchJson(request: Request): Promise<any> {
+  private async fetchJson(request: Request, retried = false): Promise<any> {
+    await this.ensureSession();
     const [response, buffer] = await Application.scheduleRequest(request);
     const data = Application.arrayBufferToUTF8String(buffer);
 
@@ -180,6 +213,11 @@ export class HipertoonExtension implements ExtensionImpl<typeof ContentTemplateC
         resolutionRequest,
         "Proteção Cloudflare ativa no Hipertoon! Toque para resolver.",
       );
+    }
+
+    if (response.status === 401 && !retried) {
+      await this.ensureSession(true);
+      return this.fetchJson(request, true);
     }
 
     if (data.trim().startsWith("<")) {
@@ -198,9 +236,12 @@ export class HipertoonExtension implements ExtensionImpl<typeof ContentTemplateC
     }
 
     if (json && json.error) {
-      throw new Error(
-        `Erro na API do Hipertoon: ${json.error?.message || JSON.stringify(json.error)}`,
-      );
+      const errMsg = json.error?.message || JSON.stringify(json.error);
+      if (!retried && String(errMsg).toLowerCase().includes("unauthorized")) {
+        await this.ensureSession(true);
+        return this.fetchJson(request, true);
+      }
+      throw new Error(`Erro na API do Hipertoon: ${errMsg}`);
     }
 
     return json;

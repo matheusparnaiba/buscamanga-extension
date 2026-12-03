@@ -32,6 +32,17 @@ function sanitizeImageUrl(raw: string): string {
   return encodeURI(src).replace(/%2520/g, "%20").replace(/ /g, "%20");
 }
 
+function getImageSrc($img: cheerio.Cheerio<any>): string {
+  const candidates = [
+    $img.attr("data-lazy-src"),
+    $img.attr("data-src"),
+    $img.attr("data-original"),
+    $img.attr("src"),
+  ];
+  const raw = candidates.find((c) => c && !c.trim().startsWith("data:")) || "";
+  return sanitizeImageUrl(raw);
+}
+
 export class HentaiKaiExtension implements ExtensionImpl<typeof HentaiKaiConfig> {
   mainRateLimiter = new BasicRateLimiter("main", {
     numberOfRequests: 10,
@@ -185,12 +196,13 @@ export class HentaiKaiExtension implements ExtensionImpl<typeof HentaiKaiConfig>
     const $ = cheerio.load(html);
 
     const title = $("h1").first().text().trim() || mangaId;
-    const img = sanitizeImageUrl(
-      $("li img[data-src], div.box-thumb img").first().attr("data-src") ||
-        $("li img[data-src], div.box-thumb img").first().attr("src") ||
-        "",
-    );
-    const synopsis = $("div.box-sinopse, div.box-conteudo p").first().text().trim();
+    const img =
+      getImageSrc($("div.sinopse-info img, div.box-thumb img, article img").first()) ||
+      sanitizeImageUrl($("meta[property='og:image']").attr("content") || "");
+    const synopsis = $("div.box-sinopse, div.sinopse-info p, div.box-conteudo p")
+      .first()
+      .text()
+      .trim();
 
     return {
       mangaId,
@@ -228,10 +240,18 @@ export class HentaiKaiExtension implements ExtensionImpl<typeof HentaiKaiConfig>
     const pages: string[] = [];
     const seen = new Set<string>();
 
-    $("li img[data-src], div.box-imagem img, div.leitor img").each((_, el) => {
-      const src = $(el).attr("data-src") || $(el).attr("src") || "";
-      const clean = sanitizeImageUrl(src);
-      if (clean && !clean.startsWith("data:") && !seen.has(clean)) {
+    $(
+      "div.sinopse-info img, div.area-info-post-single-advertiser img[class*='wp-image-'], li img[data-src], div.box-imagem img, div.leitor img",
+    ).each((_, el) => {
+      const clean = getImageSrc($(el));
+      if (
+        clean &&
+        !clean.startsWith("data:") &&
+        !/-\d+x\d+\./.test(clean) &&
+        !clean.includes("logo") &&
+        !clean.includes("banner") &&
+        !seen.has(clean)
+      ) {
         seen.add(clean);
         pages.push(clean);
       }

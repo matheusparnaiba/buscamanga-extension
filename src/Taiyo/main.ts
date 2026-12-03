@@ -17,17 +17,18 @@ import {
   type SourceManga,
   type Tag,
 } from "@paperback/types";
-import * as cheerio from "cheerio";
 
 import { ContentTemplateAdvancedSearchForm, SettingsForm } from "./forms";
 import type {
-  TaiyoMultiSearchResponse,
+  TaiyoChapterDetailResponse,
+  TaiyoChapterItem,
+  TaiyoFeaturedItem,
+  TaiyoLatestMediaItem,
+  TaiyoMediaDetailResponse,
   TaiyoSearchHit,
   TaiyoSearchMetadata,
+  TaiyoSearchResponse,
   TaiyoTitleItem,
-  TaiyoTrpcChapter,
-  TaiyoTrpcLatestChapter,
-  TaiyoTrpcResponse,
 } from "./models";
 import { MainInterceptor } from "./network";
 import type TaiyoConfig from "./pbconfig";
@@ -35,6 +36,9 @@ import type TaiyoConfig from "./pbconfig";
 declare const App: any;
 
 const BASE_URL = "https://taiyo.moe";
+const API_BASE = "https://api.taiyo.moe";
+const IMG_CDN = "https://cdn.taiyo.moe/medias";
+const CONTENT_RATINGS = ["NORMAL", "SUGGESTIVE", "NSFW"];
 
 function sanitizeTagId(raw: string): string {
   return (
@@ -42,16 +46,13 @@ function sanitizeTagId(raw: string): string {
       .toLowerCase()
       .trim()
       .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
+      .replace(/[\u0300-\u036f]/g, "")
       .replace(/['’]/g, "")
       .replace(/[^a-zA-Z0-9._\-@()[\]%?#+=/&:]+/g, "-")
       .replace(/-+/g, "-")
       .replace(/^-+|-+$/g, "") || "tag"
   );
 }
-const MEILISEARCH_URL = "https://meilisearch.taiyo.moe/multi-search";
-const DEFAULT_BEARER_TOKEN = "48aa86f73de09a7705a2938a1a35e5a12cff6519695fcad395161315182286e5";
-const IMG_CDN = "https://cdn.taiyo.moe/medias";
 
 function pickBestTitle(titles: TaiyoTitleItem[] | undefined): string {
   if (!titles || titles.length === 0) return "Obra";
@@ -61,13 +62,42 @@ function pickBestTitle(titles: TaiyoTitleItem[] | undefined): string {
   if (en?.title) return en.title;
   const main = titles.find((t) => t.isMainTitle);
   if (main?.title) return main.title;
-  const sorted = [...titles].sort((a, b) => (b.priority ?? 0) - (a.priority ?? 0));
+  const sorted = [...titles].sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99));
   return sorted[0]?.title ?? "Obra";
 }
 
-function buildCoverUrl(mediaId: string, coverId?: string): string {
-  if (!coverId) return "";
-  return `${IMG_CDN}/${mediaId}/covers/${coverId}.jpg`;
+function buildCoverUrl(mediaId: string, coverId?: string, coverUrl?: string): string {
+  if (coverUrl && coverUrl.startsWith("http")) return coverUrl;
+  if (coverId) return `${IMG_CDN}/${mediaId}/covers/${coverId}.jpg`;
+  return "";
+}
+
+function mapContentRating(rating?: string): ContentRating {
+  if (rating === "NSFW" || rating === "NSFL") return ContentRating.ADULT;
+  if (rating === "SUGGESTIVE") return ContentRating.MATURE;
+  return ContentRating.EVERYONE;
+}
+
+function mapStatus(status?: string): string {
+  switch (status?.toUpperCase()) {
+    case "FINISHED":
+    case "COMPLETED":
+      return "completed";
+    case "HIATUS":
+      return "hiatus";
+    case "CANCELLED":
+      return "cancelled";
+    default:
+      return "ongoing";
+  }
+}
+
+function formatTagTitle(raw: string): string {
+  return raw
+    .toLowerCase()
+    .split("_")
+    .map((w) => (w ? w[0]!.toUpperCase() + w.slice(1) : ""))
+    .join(" ");
 }
 
 export class TaiyoExtension implements ExtensionImpl<typeof TaiyoConfig> {
@@ -83,8 +113,6 @@ export class TaiyoExtension implements ExtensionImpl<typeof TaiyoConfig> {
   });
 
   mainInterceptor = new MainInterceptor("main");
-
-  private bearerToken = DEFAULT_BEARER_TOKEN;
 
   async initialise(): Promise<void> {
     this.mainRateLimiter.registerInterceptor();
@@ -156,94 +184,21 @@ export class TaiyoExtension implements ExtensionImpl<typeof TaiyoConfig> {
   ): Promise<PagedResults<DiscoverSectionItem>> {
     const page = metadata ?? 1;
 
-    if (section.id === "updates") {
-      if (page > 1) {
-        return { items: [], metadata: undefined };
-      }
-
-      const input = JSON.stringify({ "0": { json: {} } });
-      const url = `${BASE_URL}/api/trpc/chapters.getLatest?batch=1&input=${encodeURIComponent(input)}`;
-      const request = { url, method: "GET" };
-
-      const [_, buffer] = await Application.scheduleRequest(request);
-      const data = Application.arrayBufferToUTF8String(buffer);
-      const parsed: any[] = JSON.parse(data);
-      const chList: TaiyoTrpcLatestChapter[] = parsed?.[0]?.result?.data?.json ?? [];
-
-      const items: DiscoverSectionItem[] = chList.map((c) => {
-        const mangaTitle = c.media?.mainTitle || "Obra";
-        const cover = buildCoverUrl(c.media?.id, c.media?.coverId);
-        const imageUrl =
-          cover ||
-          `https://ui-avatars.com/api/?name=${encodeURIComponent(mangaTitle)}&background=random`;
-
-        let subtitle = `Capítulo ${c.number}`;
-        if (c.title && c.title.trim()) {
-          subtitle += ` — ${c.title.trim()}`;
-        }
-        const publishDate = c.createdAt ? new Date(c.createdAt) : new Date();
-
-        return {
-          mangaId: c.media?.id,
-          chapterId: c.id,
-          title: mangaTitle,
-          imageUrl,
-          subtitle,
-          publishDate: !isNaN(publishDate.getTime()) ? publishDate : new Date(),
-          type: "chapterUpdatesCarouselItem",
-          contentRating: ContentRating.EVERYONE,
-        };
-      });
-
-      return {
-        items,
-        metadata: undefined,
-      };
-    }
-
     if (section.id === "featured") {
       if (page > 1) {
         return { items: [], metadata: undefined };
       }
 
-      const FEATURED_IDS = [
-        "17b03940-450b-4b34-a904-e9b296daee9a", // Solo Leveling
-        "3cec0768-c247-468c-97fe-76e9a556d6ee", // One Piece
-        "916f78eb-d53c-4c7f-9dde-56dbe584b604", // Attack on Titan
-        "c28bdb17-d560-44ab-9ddd-b0085aa5bdb1", // Vinland Saga
-        "de26e512-d7b3-42f3-9496-5c4090a8595d", // Vagabond
-      ];
+      const url = `${API_BASE}/medias/featured?contentRating=${CONTENT_RATINGS.join(",")}`;
+      const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+      const parsed: { data?: TaiyoFeaturedItem[] } = JSON.parse(
+        Application.arrayBufferToUTF8String(buffer),
+      );
+      const list = parsed.data ?? [];
 
-      const requestBody = {
-        queries: [
-          {
-            indexUid: "medias",
-            q: "",
-            filter: [`id IN ["${FEATURED_IDS.join('", "')}"]`],
-            limit: 10,
-            offset: 0,
-          },
-        ],
-      };
-
-      const request = {
-        url: MEILISEARCH_URL,
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${this.bearerToken}`,
-        },
-        body: JSON.stringify(requestBody),
-      };
-
-      const [_, buffer] = await Application.scheduleRequest(request);
-      const data = Application.arrayBufferToUTF8String(buffer);
-      const res: TaiyoMultiSearchResponse = JSON.parse(data);
-      const hits: TaiyoSearchHit[] = res.results?.[0]?.hits ?? [];
-
-      const items: DiscoverSectionItem[] = hits.map((hit) => {
-        const title = pickBestTitle(hit.titles);
-        const cover = buildCoverUrl(hit.id, hit.mainCoverId || hit.coverId);
+      const items: DiscoverSectionItem[] = list.map((hit) => {
+        const title = hit.title?.trim() || "Obra";
+        const cover = buildCoverUrl(hit.id, hit.mainCoverId || hit.coverId, hit.coverUrl);
         const imageUrl =
           cover ||
           `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
@@ -253,80 +208,115 @@ export class TaiyoExtension implements ExtensionImpl<typeof TaiyoConfig> {
           title,
           imageUrl,
           type: "prominentCarouselItem",
-          contentRating: ContentRating.EVERYONE,
+          contentRating: mapContentRating(hit.contentRating),
         };
       });
 
+      return { items, metadata: undefined };
+    }
+
+    if (section.id === "updates") {
+      const perPage = 20;
+      const url = `${API_BASE}/chapters/latest/medias?contentRating=${CONTENT_RATINGS.join(",")}&page=${page}&perPage=${perPage}`;
+      const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+      const parsed: {
+        data?: TaiyoLatestMediaItem[];
+        meta?: { page?: number; perPage?: number; total?: number };
+      } = JSON.parse(Application.arrayBufferToUTF8String(buffer));
+      const list = parsed.data ?? [];
+
+      const items: DiscoverSectionItem[] = [];
+      for (const m of list) {
+        const firstCh = m.chapters?.find((c) => !c.isExternal) ?? m.chapters?.[0];
+        if (!firstCh) continue;
+        const mangaTitle = m.title?.trim() || "Obra";
+        const cover = buildCoverUrl(m.id, undefined, m.coverUrl);
+        const imageUrl =
+          cover ||
+          `https://ui-avatars.com/api/?name=${encodeURIComponent(mangaTitle)}&background=random`;
+
+        let subtitle = `Capítulo ${firstCh.number}`;
+        if (firstCh.title && firstCh.title.trim()) {
+          subtitle += ` — ${firstCh.title.trim()}`;
+        }
+        const publishDate = firstCh.createdAt ? new Date(firstCh.createdAt) : new Date();
+
+        items.push({
+          mangaId: m.id,
+          chapterId: firstCh.id,
+          title: mangaTitle,
+          imageUrl,
+          subtitle,
+          publishDate: !isNaN(publishDate.getTime()) ? publishDate : new Date(),
+          type: "chapterUpdatesCarouselItem",
+          contentRating: mapContentRating(m.contentRating),
+        });
+      }
+
+      const hasNext =
+        parsed.meta?.total != null ? page * perPage < parsed.meta.total : list.length >= perPage;
+
       return {
         items,
-        metadata: undefined,
+        metadata: hasNext ? page + 1 : undefined,
       };
     }
 
-    const limit = 21;
-    const offset = limit * (page - 1);
-
-    const filters: string[] = ["deletedAt IS NULL"];
-    let sortRule: string[] = ["updatedAt:desc"];
+    const perPage = 21;
+    let sortRule: Array<{ field: string; order: string }> = [{ field: "updatedAt", order: "desc" }];
+    const filter: Record<string, unknown> = {
+      contentRating: { in: CONTENT_RATINGS },
+      chapterCount: { gte: 1 },
+    };
 
     switch (section.id) {
       case "em_alta":
-        sortRule = ["updatedAt:desc"];
+        sortRule = [{ field: "libraryCount", order: "desc" }];
         break;
       case "recent":
-        sortRule = ["createdAt:desc"];
+        sortRule = [{ field: "createdAt", order: "desc" }];
         break;
       case "manhwa":
-        filters.push('type = "MANHWA"');
+        filter["type"] = { in: ["MANHWA"] };
         break;
       case "manga":
-        filters.push('type = "MANGA"');
+        filter["type"] = { in: ["MANGA"] };
         break;
       case "manhua":
-        filters.push('type = "MANHUA"');
+        filter["type"] = { in: ["MANHUA"] };
         break;
       case "action":
-        filters.push('genres = "ACTION"');
+        filter["tags"] = { hasAll: ["ACTION"] };
         break;
       case "fantasy":
-        filters.push('genres = "FANTASY"');
+        filter["tags"] = { hasAll: ["FANTASY"] };
         break;
       case "romance":
-        filters.push('genres = "ROMANCE"');
+        filter["tags"] = { hasAll: ["ROMANCE"] };
         break;
     }
 
-    const requestBody: any = {
-      queries: [
-        {
-          indexUid: "medias",
-          q: "",
-          filter: filters,
-          limit,
-          offset,
-          sort: sortRule,
-        },
-      ],
+    const requestBody = {
+      q: "",
+      sort: sortRule,
+      filter,
+      page,
+      perPage,
     };
 
-    const request = {
-      url: MEILISEARCH_URL,
+    const [_, buffer] = await Application.scheduleRequest({
+      url: `${API_BASE}/medias/search`,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${this.bearerToken}`,
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(requestBody),
-    };
+    });
 
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const data = Application.arrayBufferToUTF8String(buffer);
-    const res: TaiyoMultiSearchResponse = JSON.parse(data);
-    const hits: TaiyoSearchHit[] = res.results?.[0]?.hits ?? [];
+    const res: TaiyoSearchResponse = JSON.parse(Application.arrayBufferToUTF8String(buffer));
+    const hits: TaiyoSearchHit[] = res.data ?? [];
 
     const items: DiscoverSectionItem[] = hits.map((hit) => {
-      const title = pickBestTitle(hit.titles);
-      const cover = buildCoverUrl(hit.id, hit.mainCoverId || hit.coverId);
+      const title = hit.mainTitle?.title || hit.titles?.[0] || "Obra";
+      const cover = buildCoverUrl(hit.id, hit.mainCoverId, hit.coverUrl);
       const imageUrl =
         cover || `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
 
@@ -336,11 +326,12 @@ export class TaiyoExtension implements ExtensionImpl<typeof TaiyoConfig> {
         imageUrl,
         subtitle: hit.type ?? undefined,
         type: "simpleCarouselItem",
-        contentRating: ContentRating.EVERYONE,
+        contentRating: mapContentRating(hit.contentRating),
       };
     });
 
-    const hasNext = hits.length >= limit;
+    const hasNext =
+      res.meta?.total != null ? page * perPage < res.meta.total : hits.length >= perPage;
 
     return {
       items,
@@ -361,62 +352,55 @@ export class TaiyoExtension implements ExtensionImpl<typeof TaiyoConfig> {
     _sortingOption?: SortingOption,
   ): Promise<PagedResults<SearchResultItem>> {
     const page = metadata ?? 1;
-    const limit = 21;
-    const offset = limit * (page - 1);
-    const title = query.title?.trim() ?? "";
+    const perPage = 21;
+    const searchTerm = query.title?.trim() ?? "";
 
-    const filters: string[] = ["deletedAt IS NULL"];
+    const filter: Record<string, unknown> = {
+      contentRating: { in: CONTENT_RATINGS },
+    };
     if (query.metadata?.type && query.metadata.type !== "all") {
-      filters.push(`type = "${query.metadata.type}"`);
+      filter["type"] = { in: [query.metadata.type] };
     }
     if (query.metadata?.status && query.metadata.status !== "all") {
-      filters.push(`status = "${query.metadata.status}"`);
+      filter["status"] = { in: [query.metadata.status] };
     }
     if (query.metadata?.genre && query.metadata.genre !== "all") {
-      filters.push(`genres = "${query.metadata.genre}"`);
+      filter["tags"] = { hasAll: [query.metadata.genre] };
     }
 
     const requestBody = {
-      queries: [
-        {
-          indexUid: "medias",
-          q: title,
-          filter: filters,
-          limit,
-          offset,
-        },
-      ],
+      q: searchTerm,
+      sort: searchTerm ? [] : [{ field: "libraryCount", order: "desc" }],
+      filter,
+      page,
+      perPage,
     };
 
-    const request = {
-      url: MEILISEARCH_URL,
+    const [_, buffer] = await Application.scheduleRequest({
+      url: `${API_BASE}/medias/search`,
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${this.bearerToken}`,
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify(requestBody),
-    };
+    });
 
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const data = Application.arrayBufferToUTF8String(buffer);
-    const res: TaiyoMultiSearchResponse = JSON.parse(data);
-    const hits: TaiyoSearchHit[] = res.results?.[0]?.hits ?? [];
+    const res: TaiyoSearchResponse = JSON.parse(Application.arrayBufferToUTF8String(buffer));
+    const hits: TaiyoSearchHit[] = res.data ?? [];
 
     const items: SearchResultItem[] = hits.map((hit) => {
-      const mangaTitle = pickBestTitle(hit.titles);
-      const cover = buildCoverUrl(hit.id, hit.mainCoverId || hit.coverId);
+      const mangaTitle = hit.mainTitle?.title || hit.titles?.[0] || "Obra";
+      const cover = buildCoverUrl(hit.id, hit.mainCoverId, hit.coverUrl);
       return {
         mangaId: hit.id,
         title: mangaTitle,
         imageUrl:
           cover ||
           `https://ui-avatars.com/api/?name=${encodeURIComponent(mangaTitle)}&background=random`,
-        contentRating: ContentRating.EVERYONE,
+        contentRating: mapContentRating(hit.contentRating),
       };
     });
 
-    const hasNext = hits.length >= limit;
+    const hasNext =
+      res.meta?.total != null ? page * perPage < res.meta.total : hits.length >= perPage;
 
     return {
       items,
@@ -425,97 +409,72 @@ export class TaiyoExtension implements ExtensionImpl<typeof TaiyoConfig> {
   }
 
   async getMangaDetails(mangaId: string): Promise<SourceManga> {
-    const pageUrl = `${BASE_URL}/media/${mangaId}`;
-    const request = { url: pageUrl, method: "GET" };
+    const url = `${API_BASE}/medias/${encodeURIComponent(mangaId)}`;
+    const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+    const parsed: TaiyoMediaDetailResponse = JSON.parse(
+      Application.arrayBufferToUTF8String(buffer),
+    );
+    const media = parsed.data;
 
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const html = Application.arrayBufferToUTF8String(buffer);
-    const $ = cheerio.load(html);
-
-    let title = $("p.media-title, h1").first().text().trim();
-    let synopsis = $("section > div.flex + div p, .media-synopsis, p.synopsis")
-      .first()
-      .text()
-      .trim();
-
-    let image = "";
-    const imgEl = $("section:has(h2) img, .media-cover img, img[src*='covers']").first();
-    const srcset = imgEl.attr("srcset");
-    if (srcset) {
-      image = srcset.split(",")[0]?.trim()?.split(" ")[0]?.trim() || "";
-    }
-    if (!image) {
-      image = imgEl.attr("src") || "";
-    }
-    if (image.startsWith("/")) {
-      image = `${BASE_URL}${image}`;
+    if (!media) {
+      throw new Error(`Obra não encontrada no Taiyō: ${mangaId}`);
     }
 
-    if (!title) {
-      try {
-        const srchReq = {
-          url: MEILISEARCH_URL,
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${this.bearerToken}`,
-          },
-          body: JSON.stringify({
-            queries: [
-              {
-                indexUid: "medias",
-                filter: [`id = "${mangaId}"`],
-                limit: 1,
-              },
-            ],
-          }),
-        };
-        const [__, sBuf] = await Application.scheduleRequest(srchReq);
-        const sData: TaiyoMultiSearchResponse = JSON.parse(
-          Application.arrayBufferToUTF8String(sBuf),
-        );
-        const hit = sData.results?.[0]?.hits?.[0];
-        if (hit) {
-          title = pickBestTitle(hit.titles);
-          if (!synopsis) synopsis = hit.synopsis || "";
-          if (!image) image = buildCoverUrl(hit.id, hit.mainCoverId || hit.coverId);
-        }
-      } catch (err) {
-        console.error("Erro ao buscar detalhes de fallback no Meilisearch:", err);
-      }
+    const title = pickBestTitle(media.titles);
+    const secondaryTitles = (media.titles ?? [])
+      .map((t) => t.title)
+      .filter((t) => t && t !== title);
+
+    let synopsis = "";
+    if (typeof media.synopsis === "string") {
+      synopsis = media.synopsis;
+    } else if (media.synopsis && typeof media.synopsis === "object") {
+      synopsis =
+        media.synopsis["pt_br"] ||
+        media.synopsis["pt-br"] ||
+        media.synopsis["en"] ||
+        Object.values(media.synopsis)[0] ||
+        "";
     }
 
-    if (!title) title = "Obra";
+    const mainCover = media.covers?.find((c) => c.isMainCover) ?? media.covers?.[0];
+    const image = buildCoverUrl(mangaId, mainCover?.id, mainCover?.url);
     const thumbnailUrl =
       image || `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
 
+    const author =
+      media.staffs?.find((s) => s.role === "AUTHOR")?.name ||
+      media.staffs?.[0]?.name ||
+      "Desconhecido";
+    const artist = media.staffs?.find((s) => s.role === "ARTIST")?.name || author;
+
     const genres: Tag[] = [];
     const seenGenres = new Set<string>();
-
-    $("a[href*='/genre/'], a[href*='/genres/'], span.badge").each((_, el) => {
-      const g = $(el).text().trim();
-      if (g && !seenGenres.has(g.toLowerCase())) {
-        seenGenres.add(g.toLowerCase());
+    for (const tag of media.tags ?? []) {
+      const key = tag.key;
+      if (key && !seenGenres.has(key)) {
+        seenGenres.add(key);
         genres.push({
-          id: sanitizeTagId(g),
-          title: g,
+          id: sanitizeTagId(key),
+          title: formatTagTitle(key),
         });
       }
-    });
+    }
 
     return {
       mangaId,
       mangaInfo: {
         primaryTitle: title,
-        secondaryTitles: [],
+        secondaryTitles,
         thumbnailUrl,
-        synopsis: synopsis || "",
-        contentRating: ContentRating.EVERYONE,
-        status: "ongoing",
-        author: "Desconhecido",
+        synopsis: synopsis.trim(),
+        contentRating: mapContentRating(media.contentRating),
+        status: mapStatus(media.status),
+        author,
+        artist,
         tagGroups: [{ id: "genres", title: "Gêneros", tags: genres }],
         artworkUrls: image ? [image] : [thumbnailUrl],
-        shareUrl: pageUrl,
+        shareUrl: `${BASE_URL}/media/${mangaId}`,
       },
     };
   }
@@ -523,31 +482,18 @@ export class TaiyoExtension implements ExtensionImpl<typeof TaiyoConfig> {
   async getChapters(sourceManga: SourceManga, _sinceDate?: Date): Promise<Chapter[]> {
     const chapters: Chapter[] = [];
     let page = 1;
-    let totalPages = 1;
+    const perPage = 100;
 
-    while (page <= totalPages && page <= 10) {
-      const input = JSON.stringify({
-        "0": {
-          json: {
-            mediaId: sourceManga.mangaId,
-            page,
-            perPage: 50,
-          },
-        },
-      });
-
-      const url = `${BASE_URL}/api/trpc/chapters.getByMediaId?batch=1&input=${encodeURIComponent(input)}`;
-      const request = { url, method: "GET" };
-
-      const [_, buffer] = await Application.scheduleRequest(request);
-      const data = Application.arrayBufferToUTF8String(buffer);
-      const parsedList: TaiyoTrpcResponse[] = JSON.parse(data);
-
-      const chapterData = parsedList[0]?.result?.data?.json;
-      const chList: TaiyoTrpcChapter[] = chapterData?.chapters ?? [];
-      totalPages = chapterData?.totalPages ?? 1;
+    while (page <= 15) {
+      const url = `${API_BASE}/medias/${encodeURIComponent(sourceManga.mangaId)}/chapters?contentRating=${CONTENT_RATINGS.join(",")}&page=${page}&perPage=${perPage}`;
+      const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+      const parsed: { data?: TaiyoChapterItem[] } = JSON.parse(
+        Application.arrayBufferToUTF8String(buffer),
+      );
+      const chList = parsed.data ?? [];
 
       for (const c of chList) {
+        if (c.isExternal) continue;
         const title = c.title ? `Capítulo ${c.number} - ${c.title}` : `Capítulo ${c.number}`;
         const publishDate = c.createdAt ? new Date(c.createdAt) : undefined;
 
@@ -562,6 +508,7 @@ export class TaiyoExtension implements ExtensionImpl<typeof TaiyoConfig> {
         });
       }
 
+      if (chList.length < perPage) break;
       page++;
     }
 
@@ -570,38 +517,20 @@ export class TaiyoExtension implements ExtensionImpl<typeof TaiyoConfig> {
 
   async getChapterDetails(chapter: Chapter): Promise<ChapterDetails> {
     const rawId = chapter.chapterId.replace(/^\/chapter\//, "").replace(/\/.*$/, "");
-    const chapterUrl = `${BASE_URL}/chapter/${rawId}/1`;
-
-    const request = { url: chapterUrl, method: "GET" };
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const html = Application.arrayBufferToUTF8String(buffer);
-
-    const mediaMatch = html.match(/\\"media\\":\{\\"id\\":\\"([^\\"]+)\\"/);
-    const mediaId = mediaMatch?.[1] || chapter.sourceManga.mangaId;
-
-    const pageIdRegex =
-      /\{\\"id\\":\\"([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\\"\}/g;
+    const url = `${API_BASE}/chapters/${encodeURIComponent(rawId)}`;
+    const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+    const parsed: TaiyoChapterDetailResponse = JSON.parse(
+      Application.arrayBufferToUTF8String(buffer),
+    );
+    const pagesList = parsed.data?.pages ?? [];
     const pages: string[] = [];
-    const seen = new Set<string>();
 
-    let match: RegExpExecArray | null;
-    while ((match = pageIdRegex.exec(html)) !== null) {
-      const pageId = match[1];
-      if (pageId && !seen.has(pageId) && pageId !== rawId && pageId !== mediaId) {
-        seen.add(pageId);
-        pages.push(`${IMG_CDN}/${mediaId}/chapters/${rawId}/${pageId}.jpg`);
+    for (const p of pagesList) {
+      if (p.url && p.url.startsWith("http")) {
+        pages.push(p.url);
+      } else if (p.id && parsed.data?.mediaId) {
+        pages.push(`${IMG_CDN}/${parsed.data.mediaId}/chapters/${rawId}/${p.id}.jpg`);
       }
-    }
-
-    if (pages.length === 0) {
-      const $ = cheerio.load(html);
-      $("img").each((_, el) => {
-        const src = $(el).attr("src") || $(el).attr("data-src") || "";
-        if (src.includes("chapters") && !seen.has(src)) {
-          seen.add(src);
-          pages.push(src);
-        }
-      });
     }
 
     return {

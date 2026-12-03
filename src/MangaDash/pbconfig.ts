@@ -4,7 +4,7 @@ export default {
   name: "MangaDash",
   description:
     'Extensão oficial do MangaDash ("https://mangadash.net") com acervo completo de mangás, manhwas e quadrinhos.',
-  version: "1.0.2",
+  version: "1.0.3",
   icon: "icon.png",
   language: "pt-BR",
   contentRating: ContentRating.EVERYONE,
@@ -13,8 +13,9 @@ export default {
     SourceIntents.DISCOVER_SECTION_PROVIDING,
     SourceIntents.SEARCH_RESULT_PROVIDING,
     SourceIntents.CHAPTER_PROVIDING,
+    SourceIntents.CLOUDFLARE_BYPASS_PROVIDING,
   ],
-  badges: [],
+  badges: [{ label: "Cloudflare", textColor: "#000000", backgroundColor: "#ffc107" }],
   developers: [
     {
       name: "matheusparnaiba",

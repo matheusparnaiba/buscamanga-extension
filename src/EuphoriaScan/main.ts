@@ -368,7 +368,7 @@ export class EuphoriaScanExtension implements ExtensionImpl<typeof ContentTempla
       html = Application.arrayBufferToUTF8String(buffer);
 
       // If chapter list is loaded via AJAX
-      if (!html.includes("wp-manga-chapter")) {
+      if (cheerio.load(html)("li.wp-manga-chapter").length === 0) {
         const ajaxUrl = `${mangaUrl}ajax/chapters/`;
         const [__, ajaxBuffer] = await Application.scheduleRequest({
           url: ajaxUrl,
@@ -376,7 +376,7 @@ export class EuphoriaScanExtension implements ExtensionImpl<typeof ContentTempla
           headers: { "X-Requested-With": "XMLHttpRequest" },
         });
         const ajaxHtml = Application.arrayBufferToUTF8String(ajaxBuffer);
-        if (ajaxHtml.includes("wp-manga-chapter")) {
+        if (cheerio.load(ajaxHtml)("li.wp-manga-chapter").length > 0) {
           html = ajaxHtml;
         }
       }
