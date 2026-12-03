@@ -1,8 +1,8 @@
 {
-  "buildTime": "2026-11-04T22:26:09.574Z",
+  "buildTime": "2026-12-03T06:26:50.964Z",
   "builtWith": {
-    "toolchain": "1.0.0-alpha.92",
-    "types": "1.0.0-alpha.92"
+    "toolchain": "1.0.0-alpha.94",
+    "types": "1.0.0-alpha.94"
   },
   "repository": {
     "name": "BuscaMangá",
