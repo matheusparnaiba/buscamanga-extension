@@ -232,14 +232,9 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
         type: DiscoverSectionType.chapterUpdates,
       },
       {
-        id: "popular",
-        title: "Obras em Destaque",
-        type: DiscoverSectionType.prominentCarousel,
-      },
-      {
         id: "all",
         title: "Todas as Obras",
-        type: DiscoverSectionType.simpleCarousel,
+        type: DiscoverSectionType.prominentCarousel,
       },
     ];
   }
@@ -254,8 +249,6 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
     let feedUrl: string;
     if (section.id === "updates") {
       feedUrl = `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(MANGA_CATEGORY)}?alt=json&orderby=updated&start-index=${startIndex}&max-results=21`;
-    } else if (section.id === "popular") {
-      feedUrl = `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(MANGA_CATEGORY)}?alt=json&orderby=published&start-index=1&max-results=15`;
     } else {
       feedUrl = `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(MANGA_CATEGORY)}?alt=json&orderby=published&start-index=${startIndex}&max-results=21`;
     }
@@ -293,20 +286,12 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
             type: "chapterUpdatesCarouselItem",
             contentRating: ContentRating.EVERYONE,
           });
-        } else if (section.id === "popular") {
+        } else if (section.id === "all") {
           items.push({
             mangaId: link,
             title,
             imageUrl: thumb,
             type: "prominentCarouselItem",
-            contentRating: ContentRating.EVERYONE,
-          });
-        } else {
-          items.push({
-            mangaId: link,
-            title,
-            imageUrl: thumb,
-            type: "simpleCarouselItem",
             contentRating: ContentRating.EVERYONE,
           });
         }

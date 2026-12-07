@@ -190,11 +190,6 @@ export class Ler999Extension implements ExtensionImpl<typeof ContentTemplateConf
         type: DiscoverSectionType.chapterUpdates,
       },
       {
-        id: "popular",
-        title: "Popular Agora",
-        type: DiscoverSectionType.prominentCarousel,
-      },
-      {
         id: "manhuas",
         title: "Manhuas",
         type: DiscoverSectionType.simpleCarousel,
@@ -210,11 +205,6 @@ export class Ler999Extension implements ExtensionImpl<typeof ContentTemplateConf
         type: DiscoverSectionType.simpleCarousel,
       },
       {
-        id: "action",
-        title: "Ação & Aventura",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
         id: "martial-arts",
         title: "Cultivo & Artes Marciais",
         type: DiscoverSectionType.simpleCarousel,
@@ -227,7 +217,7 @@ export class Ler999Extension implements ExtensionImpl<typeof ContentTemplateConf
       {
         id: "all",
         title: "Todas as Obras",
-        type: DiscoverSectionType.simpleCarousel,
+        type: DiscoverSectionType.prominentCarousel,
       },
     ];
   }
@@ -288,9 +278,7 @@ export class Ler999Extension implements ExtensionImpl<typeof ContentTemplateConf
       }
 
       let feedUrl: string;
-      if (section.id === "popular") {
-        feedUrl = `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(MANGA_CATEGORY)}?alt=json&orderby=published&start-index=1&max-results=10`;
-      } else if (section.id === "manhuas") {
+      if (section.id === "manhuas") {
         feedUrl = `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(MANGA_CATEGORY)}/Manhua?alt=json&start-index=${startIndex}&max-results=21`;
       } else if (section.id === "manhwas") {
         feedUrl = `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(MANGA_CATEGORY)}/Manhwa?alt=json&start-index=${startIndex}&max-results=21`;

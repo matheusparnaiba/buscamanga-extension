@@ -39,14 +39,16 @@ function sanitizeImageUrl(raw: string): string {
 }
 
 function getImageSrc($img: cheerio.Cheerio<any>): string {
-  let src =
-    $img.attr("data-src") ||
-    $img.attr("data-lazy-src") ||
-    $img.attr("data-original") ||
-    $img.attr("srcset")?.split(" ")[0] ||
-    $img.attr("src") ||
-    $img.attr("data-cfsrc") ||
-    "";
+  const candidates = [
+    $img.attr("data-hero-src"),
+    $img.attr("data-src"),
+    $img.attr("data-lazy-src"),
+    $img.attr("data-original"),
+    $img.attr("srcset")?.split(" ")[0],
+    $img.attr("src"),
+    $img.attr("data-cfsrc"),
+  ];
+  let src = candidates.find((c) => c && c.trim() && !c.trim().startsWith("data:")) || "";
   src = src.trim().replace(/-\d+x\d+(\.[a-zA-Z0-9]+)$/, "$1");
   return sanitizeImageUrl(src);
 }
@@ -242,11 +244,6 @@ export class MangaLivreBlogExtension implements ExtensionImpl<typeof ContentTemp
         title: "Atualizações",
         type: DiscoverSectionType.chapterUpdates,
       },
-      {
-        id: "recommended",
-        title: "Recomendados",
-        type: DiscoverSectionType.prominentCarousel,
-      },
     ];
   }
 
@@ -395,14 +392,16 @@ export class MangaLivreBlogExtension implements ExtensionImpl<typeof ContentTemp
         if (href && title) {
           const idMatch = href.match(/\/manga\/([^/]+)/);
           const mangaId = idMatch ? (idMatch[1] as string) : href;
+          const safeImg =
+            img && img.startsWith("http")
+              ? img
+              : "https://ui-avatars.com/api/?name=" +
+                encodeURIComponent(title) +
+                "&background=random";
           items.push({
             mangaId,
             title,
-            imageUrl:
-              img ||
-              "https://ui-avatars.com/api/?name=" +
-                encodeURIComponent(title) +
-                "&background=random",
+            imageUrl: safeImg,
             type: "prominentCarouselItem",
             contentRating: ContentRating.EVERYONE,
           });

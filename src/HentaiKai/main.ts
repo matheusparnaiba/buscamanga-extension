@@ -88,8 +88,12 @@ export class HentaiKaiExtension implements ExtensionImpl<typeof HentaiKaiConfig>
     metadata: number | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
     const page = metadata ?? 1;
-    const cat = section.id === "hentais" ? "hentais" : "mangas-hentai";
-    const url = page === 1 ? `${BASE_URL}/${cat}/` : `${BASE_URL}/${cat}/page/${page}/`;
+    let url: string;
+    if (section.id === "hentais") {
+      url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/page/${page}/`;
+    } else {
+      url = page === 1 ? `${BASE_URL}/mangas-hentai/` : `${BASE_URL}/mangas-hentai/page/${page}/`;
+    }
 
     try {
       const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
@@ -101,6 +105,7 @@ export class HentaiKaiExtension implements ExtensionImpl<typeof HentaiKaiConfig>
       $("a:has(div.box-info-serie)").each((_, el) => {
         const href = $(el).attr("href") || "";
         if (!href.includes("hentaikai.com") && !href.startsWith("/")) return;
+        if (href.includes("episodio-")) return;
 
         const title = $(el).attr("title") || $(el).find("img").attr("alt") || "";
         const img = sanitizeImageUrl(
@@ -112,7 +117,7 @@ export class HentaiKaiExtension implements ExtensionImpl<typeof HentaiKaiConfig>
           .replace(/^\/+/, "")
           .replace(/\/+$/, "");
 
-        if (mangaId && title && !seenIds.has(mangaId)) {
+        if (mangaId && title.trim() && !seenIds.has(mangaId)) {
           seenIds.add(mangaId);
           items.push({
             mangaId,

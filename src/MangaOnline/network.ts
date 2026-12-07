@@ -8,7 +8,7 @@ export class MainInterceptor extends PaperbackInterceptor {
   override async interceptRequest(request: Request): Promise<Request> {
     request.headers = {
       ...request.headers,
-      referer: "https://mangaonline.love/",
+      referer: "https://mangaonline.dog/",
       "user-agent": await Application.getDefaultUserAgent(),
     };
     return request;

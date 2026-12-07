@@ -20,25 +20,50 @@ import {
 import * as cheerio from "cheerio";
 
 import { ContentTemplateAdvancedSearchForm, SettingsForm } from "./forms";
-import type { AstraChapterListDto, ContentTemplateSearchMetadata } from "./models";
+import type { ContentTemplateSearchMetadata } from "./models";
 import { MainInterceptor } from "./network";
 import type AstratoonsConfig from "./pbconfig";
 
 declare const App: any;
 
-const BASE_URL = "https://new.astratoons.com";
+const BASE_URL = "https://astratoons.com";
+const LOGO_HASH = "3dfef2e5a131d8f1c14f599a3b8e51c830eeb60e";
 
 function cleanCoverUrl(url: string | null | undefined): string {
   if (!url) return "";
-  let full = url;
-  if (!full.startsWith("http://") && !full.startsWith("https://")) {
-    const path = full.replace(/^\/?(storage\/)?/, "");
-    full = `${BASE_URL}/storage/${path}`;
+  let full = url.trim();
+  if (full.startsWith("//")) full = `https:${full}`;
+  else if (full.startsWith("/")) full = `${BASE_URL}${full}`;
+  else if (!full.startsWith("http://") && !full.startsWith("https://")) {
+    full = `${BASE_URL}/${full.replace(/^\/+/, "")}`;
   }
+  if (full.includes(LOGO_HASH)) return "";
   try {
     full = decodeURI(full);
   } catch {}
   return encodeURI(full).replace(/%2520/g, "%20").replace(/ /g, "%20");
+}
+
+function extractSlugFromHref(href: string | undefined): string {
+  if (!href) return "";
+  const clean = href
+    .replace(/^https?:\/\/[^/]+/i, "")
+    .replace(/[?#].*$/, "")
+    .replace(/^\/+|\/+$/g, "");
+  if (
+    !clean ||
+    clean === "manga/todos" ||
+    clean === "ranking" ||
+    clean === "search" ||
+    clean === "loja" ||
+    clean.startsWith("accounts/") ||
+    clean.startsWith("api/") ||
+    clean.includes("/capitulo/")
+  ) {
+    return "";
+  }
+  const parts = clean.split("/").filter(Boolean);
+  return parts.length === 1 ? parts[0]! : "";
 }
 
 function sanitizeTagId(raw: string): string {
@@ -55,110 +80,112 @@ function sanitizeTagId(raw: string): string {
   );
 }
 
-function parseHtmlComicsList(html: string): {
-  items: { mangaId: string; title: string; imageUrl: string; subtitle?: string }[];
-  hasNextPage: boolean;
-} {
-  const $ = cheerio.load(html);
-  const items: { mangaId: string; title: string; imageUrl: string; subtitle?: string }[] = [];
+function parseBrDate(dateStr: string | undefined): Date | undefined {
+  if (!dateStr) return undefined;
+  const match = dateStr.match(/(\d{2})\/(\d{2})\/(\d{4})/);
+  if (!match?.[1] || !match[2] || !match[3]) return undefined;
+  return new Date(parseInt(match[3], 10), parseInt(match[2], 10) - 1, parseInt(match[1], 10));
+}
 
-  $("a.block.group[href*='/comics/'], a[href*='/comics/']:has(h2)").each((_, a) => {
-    const href = $(a).attr("href") || "";
-    const slugMatch = href.match(/\/comics\/([^/?#]+)/);
-    if (!slugMatch) return;
-    const slug = slugMatch[1]!;
-    if (items.some((x) => x.mangaId === slug)) return;
+interface ParsedCard {
+  mangaId: string;
+  title: string;
+  imageUrl: string;
+  subtitle?: string;
+  chapterId?: string;
+}
 
-    const title = $(a).find("h2, h3, h4").first().text().trim() || slug;
-    const rawImg = $(a).find("img.object-cover, img").first().attr("src");
+function parseArticleCards(
+  $: cheerio.CheerioAPI,
+  containerSelector = "article",
+): { items: ParsedCard[]; hasNextPage: boolean } {
+  const items: ParsedCard[] = [];
+  const seenIds = new Set<string>();
+
+  $(containerSelector).each((_, el) => {
+    const mainLink = $(el).find("a[title], a[href]").first();
+    const href = mainLink.attr("href");
+    const slug = extractSlugFromHref(href);
+    if (!slug || seenIds.has(slug)) return;
+
+    const rawTitle =
+      mainLink.attr("title")?.trim() ||
+      $(el).find("h3, h2, h4").first().text().replace(/\s+/g, " ").trim() ||
+      $(el)
+        .find("img")
+        .first()
+        .attr("alt")
+        ?.replace(/^Capa de\s+/i, "")
+        .replace(/\s+Capa$/i, "")
+        .trim() ||
+      slug;
+
+    const imgEl = $(el).find("img").first();
+    const rawImg = imgEl.attr("data-src") || imgEl.attr("src") || "";
     const imageUrl =
       cleanCoverUrl(rawImg) ||
-      `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
-    const subtitle =
-      $(a).find("span:contains('Capítulo'), span:contains('Capítulos')").first().text().trim() ||
-      undefined;
+      `https://ui-avatars.com/api/?name=${encodeURIComponent(rawTitle)}&background=random`;
 
+    const chapLink = $(el).find("a[href*='/capitulo/']").first();
+    const chapHref = chapLink.attr("href")?.trim();
+    const chapText = chapLink
+      .clone()
+      .find(".etiqueta, span")
+      .remove()
+      .end()
+      .text()
+      .replace(/\s+/g, " ")
+      .trim();
+    const fallbackChapText = chapLink
+      .text()
+      .replace(/\b(?:NOVO!?|VIP)\b/gi, "")
+      .replace(/\s+/g, " ")
+      .trim();
+    const subtitle = chapText || fallbackChapText || undefined;
+
+    seenIds.add(slug);
     items.push({
       mangaId: slug,
-      title,
+      title: rawTitle,
       imageUrl,
       subtitle,
+      chapterId: chapHref || slug,
     });
   });
 
-  const hasNextPage = $("a[rel='next'], a:contains('pagination.next')").length > 0;
-  return { items, hasNextPage };
-}
+  if (items.length === 0) {
+    $("a:has(img[src*='miniaturas'])").each((_, a) => {
+      const href = $(a).attr("href");
+      const slug = extractSlugFromHref(href);
+      if (!slug || seenIds.has(slug)) return;
 
-function parseHomeSection(
-  html: string,
-  sectionId: "destaques" | "popular_hoje" | "ranking",
-): { mangaId: string; title: string; imageUrl: string; subtitle?: string }[] {
-  const $ = cheerio.load(html);
-  const items: { mangaId: string; title: string; imageUrl: string; subtitle?: string }[] = [];
+      const rawTitle =
+        $(a).attr("title")?.trim() ||
+        $(a).find("h3, h2, h4").first().text().replace(/\s+/g, " ").trim() ||
+        $(a)
+          .find("img")
+          .first()
+          .attr("alt")
+          ?.replace(/^Capa de\s+/i, "")
+          .replace(/\s+Capa$/i, "")
+          .trim() ||
+        slug;
 
-  if (sectionId === "destaques") {
-    $('div[class*="swiper"], div[class*="carousel"], div[class*="banner"], div[class*="slide"]')
-      .first()
-      .parent()
-      .find('a[href*="/comics/"]')
-      .each((_, a) => {
-        const href = $(a).attr("href") || "";
-        const slugMatch = href.match(/\/comics\/([^/?#]+)/);
-        if (!slugMatch) return;
-        const slug = slugMatch[1]!;
-        if (items.some((x) => x.mangaId === slug)) return;
-
-        const title = $(a).find("h2, h3, h4").first().text().trim() || slug;
-        const rawImg = $(a).find("img").first().attr("src");
-        const imageUrl =
-          cleanCoverUrl(rawImg) ||
-          `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
-
-        items.push({ mangaId: slug, title, imageUrl, subtitle: "Destaque" });
-      });
-  } else if (sectionId === "popular_hoje") {
-    const popH2 = $('h2:contains("Popular hoje")').first();
-    const popContainer = popH2.closest("div.w-full, section, div[class*='mx-auto']");
-    popContainer.find('a[href*="/comics/"]').each((_, a) => {
-      const href = $(a).attr("href") || "";
-      const slugMatch = href.match(/\/comics\/([^/?#]+)/);
-      if (!slugMatch) return;
-      const slug = slugMatch[1]!;
-      if (items.some((x) => x.mangaId === slug)) return;
-
-      const title =
-        $(a).find("h2, h3, h4, span.font-bold, .font-semibold").first().text().trim() || slug;
-      const rawImg = $(a).find("img").first().attr("src");
+      const rawImg = $(a).find("img").first().attr("src") || "";
       const imageUrl =
         cleanCoverUrl(rawImg) ||
-        `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
+        `https://ui-avatars.com/api/?name=${encodeURIComponent(rawTitle)}&background=random`;
 
-      items.push({ mangaId: slug, title, imageUrl, subtitle: "Popular" });
-    });
-  } else if (sectionId === "ranking") {
-    const rankH2 = $('h2:contains("Ranking das Mais Populares")').first();
-    const rankContainer = rankH2.parent().parent();
-    rankContainer.find('a[href*="/comics/"]').each((_, a) => {
-      const href = $(a).attr("href") || "";
-      const slugMatch = href.match(/\/comics\/([^/?#]+)/);
-      if (!slugMatch) return;
-      const slug = slugMatch[1]!;
-      if (items.some((x) => x.mangaId === slug)) return;
-
-      const title =
-        $(a).find("h3, h4").first().text().trim() || $(a).find("img").first().attr("alt") || slug;
-      const rawImg = $(a).find("img").last().attr("src") || $(a).find("img").first().attr("src");
-      const imageUrl =
-        cleanCoverUrl(rawImg) ||
-        `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
-      const subtitle = $(a).find("span:contains('Capítulos')").first().text().trim() || undefined;
-
-      items.push({ mangaId: slug, title, imageUrl, subtitle });
+      seenIds.add(slug);
+      items.push({ mangaId: slug, title: rawTitle, imageUrl });
     });
   }
 
-  return items;
+  const hasNextPage =
+    $("a[aria-label='Próxima'], a[rel='next']").length > 0 ||
+    $("a[href*='page=']").filter((_, a) => $(a).text().trim() === "›").length > 0;
+
+  return { items, hasNextPage };
 }
 
 export class AstratoonsExtension implements ExtensionImpl<typeof AstratoonsConfig> {
@@ -200,42 +227,17 @@ export class AstratoonsExtension implements ExtensionImpl<typeof AstratoonsConfi
       },
       {
         id: "destaques",
-        title: "Projetos em Destaque",
+        title: "Destaques",
         type: DiscoverSectionType.prominentCarousel,
       },
       {
-        id: "popular_hoje",
-        title: "Popular Hoje",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
         id: "ranking",
-        title: "Ranking das Mais Populares",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
-        id: "manhwa",
-        title: "Manhwas",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
-        id: "manhua",
-        title: "Manhuas",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
-        id: "webtoon",
-        title: "Webtoons",
+        title: "Mais Lidas",
         type: DiscoverSectionType.simpleCarousel,
       },
       {
         id: "acao",
         title: "Ação",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
-        id: "romance",
-        title: "Romance",
         type: DiscoverSectionType.simpleCarousel,
       },
       {
@@ -249,8 +251,18 @@ export class AstratoonsExtension implements ExtensionImpl<typeof AstratoonsConfi
         type: DiscoverSectionType.simpleCarousel,
       },
       {
-        id: "isekai",
-        title: "Isekai",
+        id: "aventura",
+        title: "Aventura",
+        type: DiscoverSectionType.simpleCarousel,
+      },
+      {
+        id: "drama",
+        title: "Drama",
+        type: DiscoverSectionType.simpleCarousel,
+      },
+      {
+        id: "romance",
+        title: "Romance",
         type: DiscoverSectionType.simpleCarousel,
       },
     ];
@@ -263,45 +275,72 @@ export class AstratoonsExtension implements ExtensionImpl<typeof AstratoonsConfi
     const page = metadata ?? 1;
 
     try {
-      if (
-        (section.id === "destaques" || section.id === "popular_hoje" || section.id === "ranking") &&
-        page === 1
-      ) {
-        const [_, buffer] = await Application.scheduleRequest({ url: BASE_URL, method: "GET" });
-        const html = Application.arrayBufferToUTF8String(buffer);
-        const scraped = parseHomeSection(html, section.id as any);
-        const items: DiscoverSectionItem[] = scraped.map((it) => {
-          if (section.type === DiscoverSectionType.prominentCarousel) {
-            return {
-              mangaId: it.mangaId,
-              title: it.title,
-              imageUrl: it.imageUrl,
-              subtitle: it.subtitle,
-              type: "prominentCarouselItem",
-              contentRating: ContentRating.EVERYONE,
-            };
-          }
-          return {
-            mangaId: it.mangaId,
-            title: it.title,
-            imageUrl: it.imageUrl,
-            subtitle: it.subtitle,
-            type: "simpleCarouselItem",
-            contentRating: ContentRating.EVERYONE,
-          };
+      if (section.id === "destaques") {
+        if (page > 1) return { items: [], metadata: undefined };
+        const [_, buffer] = await Application.scheduleRequest({
+          url: `${BASE_URL}/`,
+          method: "GET",
         });
+        const html = Application.arrayBufferToUTF8String(buffer);
+        const $ = cheerio.load(html);
+        const items: DiscoverSectionItem[] = [];
+        const seenIds = new Set<string>();
+
+        $("[data-destaques] a[data-slide]").each((_, el) => {
+          const slug = extractSlugFromHref($(el).attr("href"));
+          if (!slug || seenIds.has(slug)) return;
+
+          const imgEl = $(el).find("img").first();
+          const title = imgEl.attr("alt")?.trim() || $(el).attr("title")?.trim() || slug;
+          const imageUrl =
+            cleanCoverUrl(imgEl.attr("src")) ||
+            `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
+
+          seenIds.add(slug);
+          items.push({
+            mangaId: slug,
+            title,
+            imageUrl,
+            type: "prominentCarouselItem",
+            contentRating: ContentRating.EVERYONE,
+          });
+        });
+
+        return { items, metadata: undefined };
+      }
+
+      if (section.id === "ranking") {
+        if (page > 1) return { items: [], metadata: undefined };
+        const [_, buffer] = await Application.scheduleRequest({
+          url: `${BASE_URL}/ranking/`,
+          method: "GET",
+        });
+        const html = Application.arrayBufferToUTF8String(buffer);
+        const $ = cheerio.load(html);
+        const { items: parsed } = parseArticleCards($, "main a:has(img[src*='miniaturas'])");
+
+        const items: DiscoverSectionItem[] = parsed.map((it) => ({
+          mangaId: it.mangaId,
+          title: it.title,
+          imageUrl: it.imageUrl,
+          type: "simpleCarouselItem",
+          contentRating: ContentRating.EVERYONE,
+        }));
+
         return { items, metadata: undefined };
       }
 
       if (section.id === "updates") {
-        const url = `${BASE_URL}/comics?sortBy=updated_at&page=${page}`;
+        const url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/manga/todos/?page=${page}`;
         const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
         const html = Application.arrayBufferToUTF8String(buffer);
-        const { items: parsed, hasNextPage } = parseHtmlComicsList(html);
+        const $ = cheerio.load(html);
+        const selector = page === 1 ? "#manga-grid-container article" : "article";
+        const { items: parsed, hasNextPage } = parseArticleCards($, selector);
 
         const items: DiscoverSectionItem[] = parsed.map((it) => ({
           mangaId: it.mangaId,
-          chapterId: it.mangaId,
+          chapterId: it.chapterId || it.mangaId,
           title: it.title,
           subtitle: it.subtitle || "Atualizado",
           imageUrl: it.imageUrl,
@@ -311,29 +350,16 @@ export class AstratoonsExtension implements ExtensionImpl<typeof AstratoonsConfi
 
         return {
           items,
-          metadata: hasNextPage ? page + 1 : undefined,
+          metadata:
+            page === 1 ? (items.length > 0 ? 2 : undefined) : hasNextPage ? page + 1 : undefined,
         };
       }
 
-      let param = "";
-      if (section.id === "manhwa") param = "types[]=Manhwa";
-      else if (section.id === "manga") param = "types[]=Manga";
-      else if (section.id === "manhua") param = "types[]=Manhua";
-      else if (section.id === "webtoon") param = "types[]=Webtoon";
-      else if (
-        section.id === "destaques" ||
-        section.id === "popular_hoje" ||
-        section.id === "ranking"
-      ) {
-        param = "sortBy=chapters_count";
-      } else {
-        param = `tags[]=${section.id}`;
-      }
-
-      const url = `${BASE_URL}/comics?${param}&page=${page}`;
+      const url = `${BASE_URL}/manga/todos/?genero=${encodeURIComponent(section.id)}&page=${page}`;
       const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
       const html = Application.arrayBufferToUTF8String(buffer);
-      const { items: parsed, hasNextPage } = parseHtmlComicsList(html);
+      const $ = cheerio.load(html);
+      const { items: parsed, hasNextPage } = parseArticleCards($, "article");
 
       const items: DiscoverSectionItem[] = parsed.map((it) => ({
         mangaId: it.mangaId,
@@ -360,44 +386,50 @@ export class AstratoonsExtension implements ExtensionImpl<typeof AstratoonsConfi
     _sortingOption?: SortingOption,
   ): Promise<PagedResults<SearchResultItem>> {
     const page = metadata ?? 1;
-    const sortBy = query.metadata?.orderBy || "updated_at";
-    const params = new URLSearchParams({
-      page: String(page),
-      sortBy,
-    });
-
-    if (query.title && query.title.trim().length > 0) {
-      params.set("search", query.title.trim());
-    }
-
-    if (query.metadata?.status && query.metadata.status !== "all") {
-      params.set("status", query.metadata.status);
-    }
-
-    if (query.metadata?.type && query.metadata.type !== "all") {
-      params.set("types[]", query.metadata.type);
-    }
-
-    if (query.metadata?.genre && query.metadata.genre !== "all") {
-      params.set("tags[]", query.metadata.genre);
-    }
-
-    const url = `${BASE_URL}/comics?${params.toString()}`;
+    const title = query.title?.trim() ?? "";
+    const status =
+      query.metadata?.status && query.metadata.status !== "all" ? query.metadata.status : "";
+    const genre =
+      query.metadata?.genre && query.metadata.genre !== "all" ? query.metadata.genre : "";
 
     try {
+      if (title && !status && !genre) {
+        if (page > 1) return { items: [], metadata: undefined };
+        const url = `${BASE_URL}/search/?query=${encodeURIComponent(title)}`;
+        const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+        const html = Application.arrayBufferToUTF8String(buffer);
+        const $ = cheerio.load(html);
+        const { items: parsed } = parseArticleCards($, "main a:has(img[src*='miniaturas'])");
+
+        return {
+          items: parsed.map((it) => ({
+            mangaId: it.mangaId,
+            title: it.title,
+            imageUrl: it.imageUrl,
+            contentRating: ContentRating.EVERYONE,
+          })),
+          metadata: undefined,
+        };
+      }
+
+      const params = new URLSearchParams({ page: String(page) });
+      if (title) params.set("q", title);
+      if (status) params.set("status", status);
+      if (genre) params.set("genero", genre);
+
+      const url = `${BASE_URL}/manga/todos/?${params.toString()}`;
       const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
       const html = Application.arrayBufferToUTF8String(buffer);
-      const { items: parsed, hasNextPage } = parseHtmlComicsList(html);
-
-      const items: SearchResultItem[] = parsed.map((it) => ({
-        mangaId: it.mangaId,
-        title: it.title,
-        imageUrl: it.imageUrl,
-        contentRating: ContentRating.EVERYONE,
-      }));
+      const $ = cheerio.load(html);
+      const { items: parsed, hasNextPage } = parseArticleCards($, "article");
 
       return {
-        items,
+        items: parsed.map((it) => ({
+          mangaId: it.mangaId,
+          title: it.title,
+          imageUrl: it.imageUrl,
+          contentRating: ContentRating.EVERYONE,
+        })),
         metadata: hasNextPage ? page + 1 : undefined,
       };
     } catch (e) {
@@ -407,54 +439,64 @@ export class AstratoonsExtension implements ExtensionImpl<typeof AstratoonsConfi
   }
 
   async getMangaDetails(mangaId: string): Promise<SourceManga> {
-    const slug = mangaId.includes(":") ? mangaId.split(":")[0]! : mangaId;
-    const url = `${BASE_URL}/comics/${slug}`;
+    const slug = extractSlugFromHref(mangaId) || mangaId.replace(/^\/+|\/+$/g, "");
+    const url = `${BASE_URL}/${slug}/`;
 
     const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
     const html = Application.arrayBufferToUTF8String(buffer);
     const $ = cheerio.load(html);
 
     const title =
-      $("h1").first().text().trim() || $('meta[property="og:title"]').attr("content") || slug;
+      $("h1").first().text().replace(/\s+/g, " ").trim() ||
+      $('meta[property="og:title"]').attr("content")?.trim() ||
+      slug;
 
     const rawCover =
-      $('img[class*="object-cover"]').first().attr("src") ||
+      $("main img[alt*='Capa']").first().attr("src") ||
+      $("main img[src*='miniaturas']")
+        .filter(
+          (_, img) => !$(img).hasClass("blur-xl") && !($(img).attr("alt") || "").includes("Logo"),
+        )
+        .first()
+        .attr("src") ||
       $('meta[property="og:image"]').attr("content");
+
     const thumbnailUrl =
       cleanCoverUrl(rawCover) ||
       `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
 
     const synopsis = (
-      $("div.space-y-4 > p").first().text() ||
-      $("div:has(>h1) + div").first().text() ||
+      $("[data-sinopse-texto]").first().text() ||
+      $("div.texto-rico").first().text() ||
       $('meta[name="description"]').attr("content") ||
       ""
-    ).trim();
+    )
+      .replace(/\s+/g, " ")
+      .trim();
 
-    const author = $("span:contains('Autor') > span").first().text().trim() || undefined;
-    const artist = $("span:contains('Artista') > span").first().text().trim() || author;
-
-    const statusText = (
-      $("h3:contains('Informações') + div span.capitalize").first().text() || ""
-    ).toLowerCase();
-
+    const badgesText = $("main span.etiqueta").text().toLowerCase();
     let status = "ongoing";
-    if (statusText.includes("completo") || statusText.includes("finalizado")) {
+    if (badgesText.includes("completo") || badgesText.includes("finalizado")) {
       status = "completed";
-    } else if (statusText.includes("hiato")) {
+    } else if (badgesText.includes("hiato")) {
       status = "hiatus";
+    } else if (badgesText.includes("cancelado")) {
+      status = "cancelled";
     }
 
     const tagList: Tag[] = [];
-    $("h3:contains('Tags') + div a, a[href*='/tags/']").each((_, el) => {
+    const seenTags = new Set<string>();
+    $("main a[href*='genero=']").each((_, el) => {
       const g = $(el).text().trim();
-      if (g) {
-        tagList.push({ id: sanitizeTagId(g), title: g });
+      const id = sanitizeTagId(g);
+      if (g && !seenTags.has(id)) {
+        seenTags.add(id);
+        tagList.push({ id, title: g });
       }
     });
 
     return {
-      mangaId,
+      mangaId: slug,
       mangaInfo: {
         primaryTitle: title,
         secondaryTitles: [],
@@ -462,8 +504,8 @@ export class AstratoonsExtension implements ExtensionImpl<typeof AstratoonsConfi
         synopsis,
         contentRating: ContentRating.EVERYONE,
         status,
-        author: author || "Astratoons",
-        artist: artist || author || "Astratoons",
+        author: "Astratoons",
+        artist: "Astratoons",
         tagGroups: tagList.length > 0 ? [{ id: "genres", title: "Gêneros", tags: tagList }] : [],
         artworkUrls: [thumbnailUrl],
         shareUrl: url,
@@ -472,66 +514,83 @@ export class AstratoonsExtension implements ExtensionImpl<typeof AstratoonsConfi
   }
 
   async getChapters(sourceManga: SourceManga, _sinceDate?: Date): Promise<Chapter[]> {
-    const slug = sourceManga.mangaId.includes(":")
-      ? sourceManga.mangaId.split(":")[0]!
-      : sourceManga.mangaId;
-    let comicId = sourceManga.mangaId.includes(":")
-      ? parseInt(sourceManga.mangaId.split(":")[1]!, 10)
-      : 0;
+    const slug =
+      extractSlugFromHref(sourceManga.mangaId) || sourceManga.mangaId.replace(/^\/+|\/+$/g, "");
+    const baseUrl = `${BASE_URL}/${slug}/`;
 
-    if (!comicId || isNaN(comicId)) {
-      const mangaUrl = `${BASE_URL}/comics/${slug}`;
-      const [_, buffer] = await Application.scheduleRequest({ url: mangaUrl, method: "GET" });
-      const html = Application.arrayBufferToUTF8String(buffer);
-      const match =
-        html.match(/comicId:\s*['"]?(\d+)['"]?/) ||
-        html.match(/comic_id['"]?\s*:\s*['"]?(\d+)['"]?/) ||
-        html.match(/comics\/(\d+)\/chapters/);
-      if (match?.[1]) {
-        comicId = parseInt(match[1], 10);
-      }
-    }
-
-    if (!comicId || isNaN(comicId)) {
-      return [];
-    }
+    const [_, buffer] = await Application.scheduleRequest({ url: baseUrl, method: "GET" });
+    const html = Application.arrayBufferToUTF8String(buffer);
+    const $ = cheerio.load(html);
 
     const chapters: Chapter[] = [];
-    let page = 1;
-    let hasMore = true;
+    const seenChapters = new Set<string>();
 
-    while (hasMore) {
-      const url = `${BASE_URL}/api/comics/${comicId}/chapters?search=&order=desc&page=${page}`;
-      try {
-        const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
-        const json: AstraChapterListDto = JSON.parse(Application.arrayBufferToUTF8String(buffer));
-        hasMore = json.hasMore ?? false;
+    const parsePageChapters = ($doc: cheerio.CheerioAPI) => {
+      const container = $doc("#capitulos").length > 0 ? $doc("#capitulos") : $doc("main");
+      container.find("a[href*='/capitulo/']").each((_, el) => {
+        const href = $doc(el).attr("href")?.trim();
+        if (!href || seenChapters.has(href)) return;
 
-        if (json.html) {
-          const $ = cheerio.load(json.html);
-          $("a").each((_, el) => {
-            const href = $(el).attr("href")?.trim();
-            if (!href) return;
+        const isVip = $doc(el).text().toUpperCase().includes("VIP");
+        if (isVip) return;
 
-            const name = $(el).find(".text-lg").first().text().trim() || $(el).text().trim();
-            const numMatch = name.match(/(\d+(\.\d+)?)/);
-            const chapNum = numMatch ? parseFloat(numMatch[1] as string) : 0;
+        const numFromHref = href.match(/\/capitulo\/([\d.]+)/);
+        const titleText =
+          $doc(el).find("p").first().text().replace(/\s+/g, " ").trim() ||
+          $doc(el).text().replace(/\s+/g, " ").trim();
+        if (titleText.toLowerCase().includes("começar a ler")) return;
 
-            chapters.push({
-              chapterId: href,
-              sourceManga,
-              langCode: "PT-BR",
-              chapNum,
-              title: name,
-              volume: 0,
-            });
-          });
+        const numMatch = numFromHref?.[1] || titleText.match(/(\d+(?:\.\d+)?)/)?.[1];
+        const chapNum = numMatch ? parseFloat(numMatch) : 0;
+        const dateText = $doc(el).find("p").eq(1).text().trim();
+
+        seenChapters.add(href);
+        chapters.push({
+          chapterId: href,
+          sourceManga,
+          langCode: "PT-BR",
+          chapNum,
+          title: titleText || `Capítulo ${chapNum}`,
+          volume: 0,
+          publishDate: parseBrDate(dateText),
+        });
+      });
+    };
+
+    parsePageChapters($);
+
+    let maxPage = 1;
+    $("#capitulos a[href*='page='], main a[href*='?page=']").each((_, el) => {
+      const m = ($(el).attr("href") || "").match(/page=(\d+)/);
+      if (m?.[1]) {
+        const n = parseInt(m[1], 10);
+        if (n > maxPage) maxPage = n;
+      }
+    });
+
+    const cappedMaxPage = Math.min(maxPage, 15);
+    if (cappedMaxPage > 1) {
+      const pagesToFetch: number[] = [];
+      for (let p = 2; p <= cappedMaxPage; p++) pagesToFetch.push(p);
+
+      for (let i = 0; i < pagesToFetch.length; i += 5) {
+        const batch = pagesToFetch.slice(i, i + 5);
+        const docs = await Promise.all(
+          batch.map(async (p) => {
+            try {
+              const [__, buf] = await Application.scheduleRequest({
+                url: `${baseUrl}?page=${p}`,
+                method: "GET",
+              });
+              return cheerio.load(Application.arrayBufferToUTF8String(buf));
+            } catch {
+              return null;
+            }
+          }),
+        );
+        for (const doc of docs) {
+          if (doc) parsePageChapters(doc);
         }
-
-        page++;
-      } catch (e) {
-        console.error(`Erro ao obter capítulos Astratoons comicId ${comicId} (pág ${page}):`, e);
-        break;
       }
     }
 
@@ -550,42 +609,17 @@ export class AstratoonsExtension implements ExtensionImpl<typeof AstratoonsConfi
     const pages: string[] = [];
     const seenPages = new Set<string>();
 
-    const addPage = (src: string | undefined) => {
-      if (!src) return;
-      let url = src.trim();
-      if (!url.startsWith("http")) {
-        url = `${BASE_URL}${url.startsWith("/") ? "" : "/"}${url}`;
-      }
-      if (!seenPages.has(url) && !url.includes("avatar") && !url.includes("logo")) {
+    $("[data-paginas] img, #leitor section img").each((_, el) => {
+      const rawSrc = $(el).attr("data-src") || $(el).attr("src");
+      if (!rawSrc) return;
+      let url = rawSrc.trim();
+      if (url.startsWith("//")) url = `https:${url}`;
+      else if (url.startsWith("/")) url = `${BASE_URL}${url}`;
+      if (!seenPages.has(url) && !url.includes("avatar") && !url.includes(LOGO_HASH)) {
         seenPages.add(url);
         pages.push(url);
       }
-    };
-
-    $("#reader-container img, #reader-container canvas").each((_, el) => {
-      const src =
-        $(el).attr("data-src") ||
-        $(el).attr("src") ||
-        $(el).attr("data-lazy-src") ||
-        $(el).attr("data-original");
-      addPage(src);
     });
-
-    if (pages.length === 0) {
-      $("div.ad-container, script, style").remove();
-      $("canvas[data-src], img[data-src], img[src]").each((_, el) => {
-        const src = $(el).attr("data-src") || $(el).attr("src");
-        if (
-          src &&
-          (src.includes("/storage/chapters/") ||
-            src.includes(".webp") ||
-            src.includes(".jpg") ||
-            src.includes(".png"))
-        ) {
-          addPage(src);
-        }
-      });
-    }
 
     return {
       id: chapter.chapterId,

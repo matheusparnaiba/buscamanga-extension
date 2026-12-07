@@ -168,13 +168,23 @@ export class HoraHentaiExtension implements ExtensionImpl<typeof HoraHentaiConfi
     const items: DiscoverSectionItem[] = [];
     const seenIds = new Set<string>();
 
-    $(".lista li.novo-card-item a.novo-card-link-img, .lista li a").each((_, el) => {
+    $(".lista li.novo-card-item a.novo-card-link-img, .lista li a:has(img)").each((_, el) => {
       const a = $(el);
       const href = a.attr("href");
       if (!href) return;
 
       if (href.startsWith("http") && !href.includes("horahentai.com")) return;
-      if (href.includes("/delivery/") || href.includes("random")) return;
+      if (
+        href.includes("/delivery/") ||
+        href.includes("random") ||
+        href.includes("/category/") ||
+        href.includes("/tag/") ||
+        href.includes("/autor/") ||
+        href.includes("/personagem/") ||
+        href.includes("/page/")
+      ) {
+        return;
+      }
 
       const title =
         a.attr("title")?.trim() ||
@@ -275,13 +285,23 @@ export class HoraHentaiExtension implements ExtensionImpl<typeof HoraHentaiConfi
     const items: SearchResultItem[] = [];
     const seenIds = new Set<string>();
 
-    $(".lista li.novo-card-item a.novo-card-link-img, .lista li a").each((_, el) => {
+    $(".lista li.novo-card-item a.novo-card-link-img, .lista li a:has(img)").each((_, el) => {
       const a = $(el);
       const href = a.attr("href");
       if (!href) return;
 
       if (href.startsWith("http") && !href.includes("horahentai.com")) return;
-      if (href.includes("/delivery/") || href.includes("random")) return;
+      if (
+        href.includes("/delivery/") ||
+        href.includes("random") ||
+        href.includes("/category/") ||
+        href.includes("/tag/") ||
+        href.includes("/autor/") ||
+        href.includes("/personagem/") ||
+        href.includes("/page/")
+      ) {
+        return;
+      }
 
       const mangaTitle =
         a.attr("title")?.trim() ||

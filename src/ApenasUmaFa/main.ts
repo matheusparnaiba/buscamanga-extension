@@ -194,19 +194,9 @@ export class ApenasUmaFaExtension implements ExtensionImpl<typeof ContentTemplat
         type: DiscoverSectionType.chapterUpdates,
       },
       {
-        id: "destaques",
-        title: "Obras em Destaque",
-        type: DiscoverSectionType.prominentCarousel,
-      },
-      {
         id: "all",
         title: "Todas as Obras",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
-        id: "manhwa",
-        title: "Manhwas",
-        type: DiscoverSectionType.simpleCarousel,
+        type: DiscoverSectionType.prominentCarousel,
       },
       {
         id: "romance",
@@ -261,8 +251,11 @@ export class ApenasUmaFaExtension implements ExtensionImpl<typeof ContentTemplat
         const json: BloggerFeedResponse = JSON.parse(Application.arrayBufferToUTF8String(buffer));
         const entries = json.feed?.entry ?? [];
         const items: DiscoverSectionItem[] = [];
+        const seenMangaIds = new Set<string>();
+        const hasMoreRaw = entries.length > 20;
+        const pageEntries = hasMoreRaw ? entries.slice(0, 20) : entries;
 
-        for (const entry of entries) {
+        for (const entry of pageEntries) {
           const chapterLink = entry.link?.find((l) => l.rel === "alternate")?.href || "";
           if (!chapterLink) continue;
 
@@ -280,6 +273,9 @@ export class ApenasUmaFaExtension implements ExtensionImpl<typeof ContentTemplat
           }
 
           const mangaId = seriesInfo?.link || chapterLink;
+          if (seenMangaIds.has(mangaId)) continue;
+          seenMangaIds.add(mangaId);
+
           const title = seriesInfo?.title || chapterTitle;
           const imageUrl =
             seriesInfo?.thumb ||
@@ -298,19 +294,14 @@ export class ApenasUmaFaExtension implements ExtensionImpl<typeof ContentTemplat
           });
         }
 
-        const hasNextPage = items.length > 20;
-        if (hasNextPage) items.pop();
-
         return {
           items,
-          metadata: hasNextPage ? page + 1 : undefined,
+          metadata: hasMoreRaw ? page + 1 : undefined,
         };
       }
 
       let feedUrl = "";
-      if (section.id === "destaques") {
-        feedUrl = `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(MANGA_CATEGORY)}?alt=json&orderby=published&start-index=1&max-results=10`;
-      } else if (section.id === "all") {
+      if (section.id === "all") {
         feedUrl = `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(MANGA_CATEGORY)}?alt=json&orderby=published&start-index=${startIndex}&max-results=21`;
       } else if (section.id === "manhwa") {
         feedUrl = `${BASE_URL}/feeds/posts/default/-/${encodeURIComponent(MANGA_CATEGORY)}/Manhwa?alt=json&start-index=${startIndex}&max-results=21`;

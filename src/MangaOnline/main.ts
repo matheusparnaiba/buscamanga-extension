@@ -25,7 +25,7 @@ import type ContentTemplateConfig from "./pbconfig";
 
 declare const App: any;
 
-const BASE_URL = "https://mangaonline.love";
+const BASE_URL = "https://mangaonline.dog";
 
 function sanitizeImageUrl(raw: string): string {
   if (!raw) return "";

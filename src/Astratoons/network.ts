@@ -5,7 +5,7 @@ export class MainInterceptor extends PaperbackInterceptor {
   override async interceptRequest(request: Request): Promise<Request> {
     request.headers = {
       ...request.headers,
-      referer: "https://new.astratoons.com/",
+      referer: "https://astratoons.com/",
       "user-agent": await Application.getDefaultUserAgent(),
     };
     return request;

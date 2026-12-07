@@ -276,8 +276,14 @@ export class NebulosaScanExtension implements ExtensionImpl<typeof ContentTempla
 
     if (section.id === "popular") {
       $(".c-tabs-item__content, .page-item-detail, .manga-item").each((_, el) => {
-        const titleEl = $(el).find(".post-title a, .manga-title, h3 a, h3, h5 a").first();
-        const title = titleEl.text().trim();
+        const titleEl = $(el).find(".post-title a, .manga-title, h3 a, h5 a, h3").first();
+        const titleNode = titleEl.clone();
+        titleNode.find(".manga-title-badges, .badge, .adult").remove();
+        const title = titleNode
+          .text()
+          .replace(/^\s*18\+\s*/i, "")
+          .replace(/\s+/g, " ")
+          .trim();
         const linkEl = $(el).find(".post-title a, a[href*='/manga/'], a").first();
         const href = linkEl.attr("href");
         const img = getImageSrc($(el).find("img").first());
@@ -310,7 +316,13 @@ export class NebulosaScanExtension implements ExtensionImpl<typeof ContentTempla
         ".page-item-detail, .c-tabs-item__content, .manga-item, .col-6.col-md-2, .col-12.col-md-6",
       ).each((_, el) => {
         const titleEl = $(el).find(".post-title a, .item-title a, h3 a, h5 a, h3").first();
-        const title = titleEl.text().trim();
+        const titleNode = titleEl.clone();
+        titleNode.find(".manga-title-badges, .badge, .adult").remove();
+        const title = titleNode
+          .text()
+          .replace(/^\s*18\+\s*/i, "")
+          .replace(/\s+/g, " ")
+          .trim();
         const linkEl = $(el).find("a[href*='/manga/']").first();
         const href = linkEl.attr("href");
         const img = getImageSrc($(el).find("img").first());
@@ -404,7 +416,13 @@ export class NebulosaScanExtension implements ExtensionImpl<typeof ContentTempla
 
     $(".c-tabs-item__content, .page-item-detail").each((_, el) => {
       const titleEl = $(el).find(".post-title a, h3 a, h3").first();
-      const title = titleEl.text().trim();
+      const titleNode = titleEl.clone();
+      titleNode.find(".manga-title-badges, .badge, .adult").remove();
+      const title = titleNode
+        .text()
+        .replace(/^\s*18\+\s*/i, "")
+        .replace(/\s+/g, " ")
+        .trim();
       const linkEl = $(el).find(".post-title a, a[href*='/manga/'], a").first();
       const href = linkEl.attr("href");
       const img = getImageSrc($(el).find("img").first());

@@ -4,7 +4,7 @@ export default {
   name: "OneReader",
   description:
     'Extensão oficial do OneReader ("https://onereader.net") com acervo de mangás, manhwas e manhuas.',
-  version: "1.0.3",
+  version: "1.0.4",
   icon: "icon.png",
   language: "pt-BR",
   contentRating: ContentRating.EVERYONE,

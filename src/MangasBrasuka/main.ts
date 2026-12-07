@@ -626,7 +626,7 @@ export class MangasBrasukaExtension implements ExtensionImpl<typeof ContentTempl
     const items: DiscoverSectionItem[] = [];
 
     if (section.id === "highlights") {
-      const list = homeData.freeHighlights || homeData.hero || [];
+      const list = homeData.hero || homeData.freeHighlights || [];
       for (const manga of list) {
         if (!manga?.slug) continue;
         items.push({

@@ -5,7 +5,7 @@ export class MainInterceptor extends PaperbackInterceptor {
   override async interceptRequest(request: Request): Promise<Request> {
     request.headers = {
       ...request.headers,
-      referer: "https://hqhentai.net/",
+      referer: "https://hqhentai.online/",
       "user-agent": await Application.getDefaultUserAgent(),
     };
     return request;

@@ -23,7 +23,7 @@ export class SettingsForm extends Form {
       Section("info", [
         LabelRow("source_info", {
           title: "Fonte Oficial",
-          value: "mangaonline.love",
+          value: "mangaonline.dog",
         }),
         LabelRow("status_info", {
           title: "Status da Scan",

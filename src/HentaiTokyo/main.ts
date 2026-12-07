@@ -119,8 +119,8 @@ export class HentaiTokyoExtension implements ExtensionImpl<typeof HentaiTokyoCon
         type: DiscoverSectionType.chapterUpdates,
       },
       {
-        id: "mangas",
-        title: "Mangás Hentai",
+        id: "doujinshi",
+        title: "Doujinshis",
         type: DiscoverSectionType.prominentCarousel,
       },
       {
@@ -143,21 +143,19 @@ export class HentaiTokyoExtension implements ExtensionImpl<typeof HentaiTokyoCon
     const page = metadata ?? 1;
 
     let url: string;
-    if (section.id === "mangas") {
+    if (section.id === "doujinshi") {
       url =
         page === 1
-          ? `${BASE_URL}/category/mangas-hentai/`
-          : `${BASE_URL}/category/mangas-hentai/page/${page}/`;
+          ? `${BASE_URL}/category/doujinshi/`
+          : `${BASE_URL}/category/doujinshi/page/${page}/`;
     } else if (section.id === "hqs") {
       url =
-        page === 1
-          ? `${BASE_URL}/category/hq-hentai/`
-          : `${BASE_URL}/category/hq-hentai/page/${page}/`;
+        page === 1 ? `${BASE_URL}/category/comics/` : `${BASE_URL}/category/comics/page/${page}/`;
     } else if (section.id === "3d") {
       url =
         page === 1
-          ? `${BASE_URL}/category/3d-hentai/`
-          : `${BASE_URL}/category/3d-hentai/page/${page}/`;
+          ? `${BASE_URL}/category/hentai-3d/`
+          : `${BASE_URL}/category/hentai-3d/page/${page}/`;
     } else {
       url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/page/${page}/`;
     }
@@ -188,7 +186,7 @@ export class HentaiTokyoExtension implements ExtensionImpl<typeof HentaiTokyoCon
         if (!seenIds.has(mangaId)) {
           seenIds.add(mangaId);
 
-          if (section.id === "mangas") {
+          if (section.id === "doujinshi") {
             items.push({
               mangaId,
               title,

@@ -156,11 +156,6 @@ export class CovenScanExtension implements ExtensionImpl<typeof ContentTemplateC
         title: "Mais Populares",
         type: DiscoverSectionType.prominentCarousel,
       },
-      {
-        id: "latest",
-        title: "Lançamentos Recentes",
-        type: DiscoverSectionType.simpleCarousel,
-      },
     ];
   }
 
@@ -173,8 +168,6 @@ export class CovenScanExtension implements ExtensionImpl<typeof ContentTemplateC
 
     if (section.id === "popular") {
       url = `${BASE_URL}/${MANGA_SUB}/?m_orderby=views&page=${page}`;
-    } else if (section.id === "latest") {
-      url = `${BASE_URL}/${MANGA_SUB}/?m_orderby=latest&page=${page}`;
     } else {
       url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/page/${page}/`;
     }

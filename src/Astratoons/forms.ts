@@ -22,7 +22,7 @@ export class SettingsForm extends Form {
       Section("info", [
         LabelRow("source_info", {
           title: "Fonte Oficial",
-          value: "new.astratoons.com",
+          value: "astratoons.com",
         }),
         LabelRow("status_info", {
           title: "Status da Scan",

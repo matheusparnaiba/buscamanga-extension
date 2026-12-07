@@ -118,7 +118,7 @@ export class TaoSectExtension implements ExtensionImpl<typeof ContentTemplateCon
     } else if (section.id === "projects") {
       url = `${API_BASE}/projetos?per_page=15&page=1&_fields=id,slug,title,thumbnail`;
     } else {
-      url = `${API_BASE}/projetos?per_page=20&page=${page}&_fields=id,slug,title,thumbnail`;
+      url = `${API_BASE}/projetos?orderby=title&order=asc&per_page=20&page=${page}&_fields=id,slug,title,thumbnail`;
     }
 
     const req = {

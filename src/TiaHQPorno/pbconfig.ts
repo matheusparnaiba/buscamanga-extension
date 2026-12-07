@@ -4,7 +4,7 @@ export default {
   name: "Tia HQ Pornô",
   description:
     "Extensão oficial do Tia HQ Pornô com quadrinhos eróticos, HQs de sexo e doujinshis em português (+18).",
-  version: "1.0.2",
+  version: "1.0.3",
   icon: "icon.png",
   language: "pt-br",
   contentRating: ContentRating.EVERYONE,

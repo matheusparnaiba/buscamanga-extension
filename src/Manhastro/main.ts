@@ -25,7 +25,7 @@ import type ContentTemplateConfig from "./pbconfig";
 declare const App: any;
 
 const API_BASE = "https://api2.manhastro.net";
-const SITE_BASE = "https://manhastro.com";
+const SITE_BASE = "https://manhastro.net";
 
 function cleanJson(body: string): any {
   const cleaned = body

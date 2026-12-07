@@ -276,8 +276,14 @@ export class MangaLivreToExtension implements ExtensionImpl<typeof ContentTempla
 
     if (section.id === "popular") {
       $("div.page-item-detail, div.c-tabs-item__content, div.manga-item").each((_, el) => {
-        const titleEl = $(el).find(".post-title a, .manga-title, h3 a, h3, h4 a, h4").first();
-        const title = titleEl.text().trim();
+        const titleEl = $(el).find(".post-title a, .manga-title, h3 a, h4 a, h3, h4").first();
+        const titleNode = titleEl.clone();
+        titleNode.find(".manga-title-badges, .badge, .adult").remove();
+        const title = titleNode
+          .text()
+          .replace(/^\s*18\+\s*/i, "")
+          .replace(/\s+/g, " ")
+          .trim();
         const linkEl = $(el).find(".post-title a, a[href*='/manga/']").first();
         const href = linkEl.attr("href");
         const img = getImageSrc($(el).find(".item-thumb img, .post-thumb img, img").first());
@@ -307,8 +313,14 @@ export class MangaLivreToExtension implements ExtensionImpl<typeof ContentTempla
 
     if (section.id === "updates") {
       $("div.manga-item, div.page-item-detail, div.c-tabs-item__content").each((_, el) => {
-        const titleEl = $(el).find(".manga-title, .post-title a, h3 a, h3, h4 a, h4").first();
-        const title = titleEl.text().trim();
+        const titleEl = $(el).find(".post-title a, .manga-title, h3 a, h4 a, h3, h4").first();
+        const titleNode = titleEl.clone();
+        titleNode.find(".manga-title-badges, .badge, .adult").remove();
+        const title = titleNode
+          .text()
+          .replace(/^\s*18\+\s*/i, "")
+          .replace(/\s+/g, " ")
+          .trim();
         const linkEl = $(el).find("a[href*='/manga/'], .post-title a").first();
         const href = linkEl.attr("href");
         const img = getImageSrc($(el).find(".item-thumb img, .post-thumb img, img").first());
@@ -392,8 +404,14 @@ export class MangaLivreToExtension implements ExtensionImpl<typeof ContentTempla
     const seenIds = new Set<string>();
 
     $("div.page-item-detail, div.c-tabs-item__content, div.manga-item").each((_, el) => {
-      const titleEl = $(el).find(".post-title a, .manga-title, h3 a, h3, h4 a, h4").first();
-      const title = titleEl.text().trim();
+      const titleEl = $(el).find(".post-title a, .manga-title, h3 a, h4 a, h3, h4").first();
+      const titleNode = titleEl.clone();
+      titleNode.find(".manga-title-badges, .badge, .adult").remove();
+      const title = titleNode
+        .text()
+        .replace(/^\s*18\+\s*/i, "")
+        .replace(/\s+/g, " ")
+        .trim();
       const linkEl = $(el).find(".post-title a, a[href*='/manga/']").first();
       const href = linkEl.attr("href");
       const img = getImageSrc($(el).find(".item-thumb img, .post-thumb img, img").first());

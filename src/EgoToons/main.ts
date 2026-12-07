@@ -121,6 +121,8 @@ export class EgoToonsExtension implements ExtensionImpl<typeof EgoToonsConfig> {
     let sort = "recentes";
     if (section.id === "popular") {
       sort = "populares";
+    } else if (section.id === "all") {
+      sort = "alfabetica";
     }
 
     const url = `${BASE_URL}/api/obras.js?pagina=${page}&limite=24&ordenarPor=${sort}`;

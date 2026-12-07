@@ -186,7 +186,9 @@ export class OneReaderExtension
 
       const jsonText = Application.arrayBufferToUTF8String(buffer);
       const data: OneReaderCatalogResponse = JSON.parse(jsonText);
-      const allWorks = data.works ?? [];
+      const allWorks = [...(data.works ?? [])].sort((a, b) =>
+        (a.title || "").localeCompare(b.title || "", "pt-BR"),
+      );
 
       const start = (page - 1) * PAGE_SIZE;
       const pageWorks = allWorks.slice(start, start + PAGE_SIZE);

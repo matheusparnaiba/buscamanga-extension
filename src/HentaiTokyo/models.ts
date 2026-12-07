@@ -3,9 +3,11 @@ import type { Tag } from "@paperback/types";
 
 export const CATEGORY_OPTIONS: Tag[] = [
   { id: "all", title: "Todas as Categorias" },
-  { id: "mangas-hentai", title: "Mangás Hentai" },
-  { id: "hq-hentai", title: "HQ Hentai" },
-  { id: "3d-hentai", title: "3D Hentai" },
+  { id: "hentai", title: "Mangás Hentai" },
+  { id: "comics", title: "HQ Hentai" },
+  { id: "hentai-3d", title: "3D Hentai" },
+  { id: "doujinshi", title: "Doujinshi" },
+  { id: "one-shot", title: "One-Shot" },
   { id: "colorido", title: "Colorido" },
   { id: "futanari", title: "Futanari" },
   { id: "milf", title: "MILF" },

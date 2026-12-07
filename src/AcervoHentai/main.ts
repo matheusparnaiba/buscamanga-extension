@@ -182,7 +182,7 @@ export class AcervoHentaiExtension implements ExtensionImpl<typeof ContentTempla
       },
       {
         id: "pornhwa",
-        title: "Pornhwa / Manhwa Hentai",
+        title: "Pornhwas Completos",
         type: DiscoverSectionType.prominentCarousel,
       },
       {
@@ -206,10 +206,7 @@ export class AcervoHentaiExtension implements ExtensionImpl<typeof ContentTempla
 
     let url: string;
     if (section.id === "pornhwa") {
-      url =
-        page === 1
-          ? `${BASE_URL}/pornhwa-em-portugues/`
-          : `${BASE_URL}/pornhwa-em-portugues/page/${page}/`;
+      url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/page/${page}/`;
     } else if (section.id === "popular") {
       url =
         page === 1
@@ -236,7 +233,14 @@ export class AcervoHentaiExtension implements ExtensionImpl<typeof ContentTempla
 
     $(".page-item-detail, .c-tabs-item__content, .manga-item").each((_, el) => {
       const titleEl = $(el).find(".post-title a, .item-thumb a, h3 a, h2 a").first();
-      const title = titleEl.attr("title")?.trim() || titleEl.text().replace(/\s+/g, " ").trim();
+      const titleClone = titleEl.clone();
+      titleClone.find(".manga-title-badges, .badge, .adult").remove();
+      const rawTitle =
+        titleEl.attr("title")?.trim() || titleClone.text().replace(/\s+/g, " ").trim();
+      const title = rawTitle
+        .replace(/^\s*(?:18\+|Completo)\s*/gi, "")
+        .replace(/\s+/g, " ")
+        .trim();
 
       const linkEl = $(el)
         .find(".post-title a, .item-thumb a, a[href*='/manhwa/'], a[href*='/manga/']")

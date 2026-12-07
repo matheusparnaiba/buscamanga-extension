@@ -3,8 +3,8 @@ import { ContentRating, SourceIntents, type ExtensionInfo } from "@paperback/typ
 export default {
   name: "HQ Hentai",
   description:
-    'Extensão do "https://hqhentai.net" (HQs e doujinshis hentai em português, conteúdo adulto +18)',
-  version: "1.0.9",
+    'Extensão do "https://hqhentai.online" (HQs e doujinshis hentai em português, conteúdo adulto +18)',
+  version: "1.0.10",
   icon: "icon.png",
   language: "pt-br",
   contentRating: ContentRating.EVERYONE,

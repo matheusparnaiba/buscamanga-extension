@@ -210,7 +210,12 @@ export class BrasilHentaiExtension implements ExtensionImpl<typeof BrasilHentaiC
       if (href && title) {
         const mangaId = extractMangaId(href);
 
-        if (mangaId.includes("category/") || mangaId.includes("page/")) {
+        if (
+          mangaId.includes("category/") ||
+          mangaId.includes("page/") ||
+          mangaId === "cloudflare-warp" ||
+          /(?:cloudflare\s*warp|como\s+acessar|aviso\s+importante)/i.test(title)
+        ) {
           return;
         }
 
@@ -316,7 +321,12 @@ export class BrasilHentaiExtension implements ExtensionImpl<typeof BrasilHentaiC
       if (href && mangaTitle) {
         const mangaId = extractMangaId(href);
 
-        if (mangaId.includes("category/") || mangaId.includes("page/")) {
+        if (
+          mangaId.includes("category/") ||
+          mangaId.includes("page/") ||
+          mangaId === "cloudflare-warp" ||
+          /(?:cloudflare\s*warp|como\s+acessar|aviso\s+importante)/i.test(mangaTitle)
+        ) {
           return;
         }
 

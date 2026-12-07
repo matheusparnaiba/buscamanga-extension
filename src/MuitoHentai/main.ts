@@ -52,9 +52,9 @@ const SECTIONS: { id: string; title: string; path: string; type: DiscoverSection
     type: DiscoverSectionType.prominentCarousel,
   },
   {
-    id: "popular",
-    title: "Mais Populares",
-    path: "/mangas/mais-vistos",
+    id: "colorido",
+    title: "Colorido",
+    path: "/mangas/genero/colorido",
     type: DiscoverSectionType.simpleCarousel,
   },
   {

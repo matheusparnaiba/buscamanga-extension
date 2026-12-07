@@ -4,7 +4,7 @@ export default {
   name: "Hentai da Tia",
   description:
     "Extensão oficial do Hentai da Tia com acervo de mangás hentai, doujinshis e galerias adultas em português (+18).",
-  version: "1.0.1",
+  version: "1.0.2",
   icon: "icon.png",
   language: "pt-br",
   contentRating: ContentRating.EVERYONE,

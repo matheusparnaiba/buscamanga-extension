@@ -67,6 +67,7 @@ function getImageSrc($img: cheerio.Cheerio<any>): string {
 function cleanTitle(raw: string): string {
   return raw
     .replace(/\[\s*Portugu[eê]s\s*\]/gi, "")
+    .replace(/^\s*Novo\s+/i, "")
     .replace(/\s+/g, " ")
     .trim();
 }
@@ -222,8 +223,16 @@ export class HentaiDaTiaExtension implements ExtensionImpl<typeof HentaiDaTiaCon
 
       const rawTitle =
         a.attr("title")?.trim() ||
-        a.find(".thumb-titulo").text().trim() ||
-        a.text().replace(/\s+/g, " ").trim();
+        a.find(".thumb-titulo, .mangashentai-title").text().trim() ||
+        a.find("img").first().attr("alt")?.trim() ||
+        a
+          .clone()
+          .find(".mangashentai-badges, .badge")
+          .remove()
+          .end()
+          .text()
+          .replace(/\s+/g, " ")
+          .trim();
       const title = cleanTitle(rawTitle);
       const img = getImageSrc(a.find("img").first());
 
@@ -351,8 +360,16 @@ export class HentaiDaTiaExtension implements ExtensionImpl<typeof HentaiDaTiaCon
 
       const rawTitle =
         a.attr("title")?.trim() ||
-        a.find(".thumb-titulo").text().trim() ||
-        a.text().replace(/\s+/g, " ").trim();
+        a.find(".thumb-titulo, .mangashentai-title").text().trim() ||
+        a.find("img").first().attr("alt")?.trim() ||
+        a
+          .clone()
+          .find(".mangashentai-badges, .badge")
+          .remove()
+          .end()
+          .text()
+          .replace(/\s+/g, " ")
+          .trim();
       const itemTitle = cleanTitle(rawTitle);
       const img = getImageSrc(a.find("img").first());
 

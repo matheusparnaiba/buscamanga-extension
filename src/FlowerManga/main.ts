@@ -329,14 +329,7 @@ export class FlowerMangaExtension implements ExtensionImpl<typeof ContentTemplat
       return { items: [], metadata: undefined };
     }
 
-    const url =
-      section.id === "popular"
-        ? page === 1
-          ? `${BASE_URL}/manga/?m_orderby=views`
-          : `${BASE_URL}/manga/page/${page}/?m_orderby=views`
-        : page === 1
-          ? `${BASE_URL}/`
-          : `${BASE_URL}/page/${page}/`;
+    const url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/page/${page}/`;
 
     const request = {
       url,
@@ -350,14 +343,18 @@ export class FlowerMangaExtension implements ExtensionImpl<typeof ContentTemplat
     const seenIds = new Set<string>();
 
     if (section.id === "popular") {
-      $(".page-item-detail, .c-tabs-item__content, .manga__item, .manga-item").each((_, el) => {
+      const popNodes =
+        $(".c-widget-content .popular-item-wrap, .popular-item-wrap").length > 0
+          ? $(".c-widget-content .popular-item-wrap, .popular-item-wrap")
+          : $(".page-item-detail, .c-tabs-item__content, .manga__item, .manga-item");
+      popNodes.each((_, el) => {
         const titleEl = $(el)
           .find(
-            ".post-title h2 a, .post-title h3 a, .post-title a, .slider__content h4 a, h2 a, h3 a, h4 a, h5 a",
+            ".widget-title a, h5 a, .post-title h2 a, .post-title h3 a, .post-title a, .slider__content h4 a, h2 a, h3 a, h4 a, a[title]",
           )
           .first();
-        const title = titleEl.text().replace(/\s+/g, " ").trim();
-        const linkEl = $(el).find(".post-title h2 a, .post-title a, a[href*='/manga/'], a").first();
+        const title = titleEl.attr("title")?.trim() || titleEl.text().replace(/\s+/g, " ").trim();
+        const linkEl = $(el).find("a[href*='/manga/'], .post-title h2 a, .post-title a, a").first();
         const href = linkEl.attr("href");
         const img = getImageSrc($(el).find("img").first());
 

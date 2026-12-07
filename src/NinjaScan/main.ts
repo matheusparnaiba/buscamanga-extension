@@ -158,7 +158,7 @@ export class NinjaScanExtension implements ExtensionImpl<typeof ContentTemplateC
       },
       {
         id: "latest",
-        title: "Lançamentos Recentes",
+        title: "Adicionados Recentemente",
         type: DiscoverSectionType.simpleCarousel,
       },
     ];
@@ -174,7 +174,7 @@ export class NinjaScanExtension implements ExtensionImpl<typeof ContentTemplateC
     if (section.id === "popular") {
       url = `${BASE_URL}/${MANGA_SUB}/?m_orderby=views&page=${page}`;
     } else if (section.id === "latest") {
-      url = `${BASE_URL}/${MANGA_SUB}/?m_orderby=latest&page=${page}`;
+      url = `${BASE_URL}/${MANGA_SUB}/?m_orderby=new-manga&page=${page}`;
     } else {
       url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/page/${page}/`;
     }

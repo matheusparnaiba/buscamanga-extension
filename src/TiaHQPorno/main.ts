@@ -137,14 +137,9 @@ export class TiaHQPornoExtension implements ExtensionImpl<typeof TiaHQPornoConfi
         type: DiscoverSectionType.chapterUpdates,
       },
       {
-        id: "quadrinhos_eroticos",
-        title: "Quadrinhos Eróticos",
-        type: DiscoverSectionType.prominentCarousel,
-      },
-      {
         id: "popular",
         title: "Mais Populares",
-        type: DiscoverSectionType.simpleCarousel,
+        type: DiscoverSectionType.prominentCarousel,
       },
       {
         id: "parodias",
@@ -181,8 +176,6 @@ export class TiaHQPornoExtension implements ExtensionImpl<typeof TiaHQPornoConfi
     } else if (section.id === "popular") {
       if (page > 1) return { items: [], metadata: undefined };
       url = `${BASE_URL}/`;
-    } else if (section.id === "quadrinhos_eroticos") {
-      url = `${BASE_URL}/obras/?tipo=comic&pagina=${page}`;
     } else if (section.id === "parodias") {
       url = `${BASE_URL}/obras/?genero=parodia&pagina=${page}`;
     } else if (section.id === "milf") {

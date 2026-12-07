@@ -9,12 +9,10 @@ export const ORDER_OPTIONS: Tag[] = [
 
 export const STATUS_OPTIONS: Tag[] = [
   { id: "all", title: "Todos os Status" },
-  { id: "em dia", title: "Em Dia" },
-  { id: "em andamento", title: "Em Andamento" },
-  { id: "completo", title: "Completo" },
-  { id: "cancelado", title: "Cancelado" },
-  { id: "hiato", title: "Hiato" },
-  { id: "dropado", title: "Dropado" },
+  { id: "OG", title: "Em Andamento" },
+  { id: "CP", title: "Completo" },
+  { id: "HT", title: "Hiato" },
+  { id: "CL", title: "Cancelado" },
 ];
 
 export const TYPE_OPTIONS: Tag[] = [

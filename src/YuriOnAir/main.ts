@@ -280,11 +280,6 @@ export class YuriOnAirExtension implements ExtensionImpl<typeof ContentTemplateC
         title: "Manhuas",
         type: DiscoverSectionType.simpleCarousel,
       },
-      {
-        id: "hq",
-        title: "HQs",
-        type: DiscoverSectionType.simpleCarousel,
-      },
     ];
   }
 
@@ -311,8 +306,6 @@ export class YuriOnAirExtension implements ExtensionImpl<typeof ContentTemplateC
         url = `${BASE_URL}/manga-tag/manhwa/`;
       } else if (section.id === "manhua") {
         url = `${BASE_URL}/manga-tag/manhua/`;
-      } else if (section.id === "hq") {
-        url = `${BASE_URL}/manga-genero/hq/`;
       } else {
         url = `${BASE_URL}/manga/?m_orderby=views`;
       }
@@ -333,8 +326,6 @@ export class YuriOnAirExtension implements ExtensionImpl<typeof ContentTemplateC
         url = `${BASE_URL}/manga-tag/manhwa/page/${page}/`;
       } else if (section.id === "manhua") {
         url = `${BASE_URL}/manga-tag/manhua/page/${page}/`;
-      } else if (section.id === "hq") {
-        url = `${BASE_URL}/manga-genero/hq/page/${page}/`;
       } else {
         url = `${BASE_URL}/manga/page/${page}/?m_orderby=views`;
       }
