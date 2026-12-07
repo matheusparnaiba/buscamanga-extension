@@ -102,8 +102,6 @@ jobs:
               NHentaiBR: [{ label: 'Doujinshis & Comics', textColor: '#ffffff', backgroundColor: '#f97316' }, { label: '18+', textColor: '#ffffff', backgroundColor: '#dc2626' }],
               OneReader: [{ label: 'Mangás Diários', textColor: '#ffffff', backgroundColor: '#3b82f6' }],
               PizzariaScan: [{ label: 'Comédia & Ecchi', textColor: '#ffffff', backgroundColor: '#f59e0b' }],
-              RFDragonScan: [{ label: 'Manhwas de Ação', textColor: '#ffffff', backgroundColor: '#8b5cf6' }],
-              Roxinha: [{ label: 'Catálogo Variado', textColor: '#ffffff', backgroundColor: '#8b5cf6' }],
               TaimuMangas: [{ label: 'Mangás & Manhwas', textColor: '#ffffff', backgroundColor: '#3b82f6' }],
               Taiyo: [{ label: 'Comunidade Aberta', textColor: '#ffffff', backgroundColor: '#10b981' }],
               TankouHentai: [{ label: 'Tankoubon Sem Censura', textColor: '#ffffff', backgroundColor: '#8b5cf6' }, { label: '18+', textColor: '#ffffff', backgroundColor: '#dc2626' }],
