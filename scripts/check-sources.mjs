@@ -8,7 +8,6 @@
 
 const SOURCES = [
   { id: "AcervoHentai", name: "Acervo Hentai", url: "https://acervohentai.com" },
-  { id: "AnimeXNovel", name: "Anime X Novel", url: "https://www.animexnovel.com" },
   { id: "ApenasUmaFa", name: "Apenas Uma Fã", url: "https://apenasuma-fa.blogspot.com" },
   { id: "ArthurScan", name: "Arthur Scan", url: "https://arthurscan.xyz" },
   { id: "Astratoons", name: "AstraToons", url: "https://astratoons.com" },
