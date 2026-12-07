@@ -9,7 +9,7 @@
 Coleção otimizada de fontes para leitura de mangás, manhwas, manhuas e quadrinhos nacionais diretamente no aplicativo Paperback.
 
 [![Paperback v0.9+](https://img.shields.io/badge/Paperback-v0.9+-F97316?style=for-the-badge&logo=apple&logoColor=white)](https://paperback.moe/)
-[![Fontes Disponíveis](https://img.shields.io/badge/Fontes-67%20Dispon%C3%ADveis-10B981?style=for-the-badge&logo=safari&logoColor=white)](#-fontes-disponíveis)
+[![Fontes Disponíveis](https://img.shields.io/badge/Fontes-66%20Dispon%C3%ADveis-10B981?style=for-the-badge&logo=safari&logoColor=white)](#-fontes-disponíveis)
 [![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](LICENSE)
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Ativo-success?style=for-the-badge&logo=github)](https://matheusparnaiba.github.io/buscamanga-extension/)
@@ -32,12 +32,11 @@ O **BuscaMangá Extension** é um repositório desenvolvido para suprir a demand
 
 ## 📦 Fontes Disponíveis
 
-Todas as 67 extensões estão catalogadas e sincronizadas no GitHub Pages:
+Todas as 66 extensões estão catalogadas e sincronizadas no GitHub Pages:
 
 |                                            Ícone                                            | Nome                   |  Versão  | Site Oficial                                                         | Categoria / Recurso                              |   Status    |
 | :-----------------------------------------------------------------------------------------: | :--------------------- | :------: | :------------------------------------------------------------------- | :----------------------------------------------- | :---------: |
 |     <img src="src/AcervoHentai/icon.png" width="28" height="28" alt="Acervo Hentai" />      | **Acervo Hentai**      | `1.0.4`  | [acervohentai.com](https://acervohentai.com)                         | Pornhwa & Manhwa Adulto • +18                    |  🟢 Ativo   |
-|      <img src="src/AnimeXNovel/icon.png" width="28" height="28" alt="Anime X Novel" />      | **Anime X Novel**      | `1.0.0`  | [animexnovel.com](https://www.animexnovel.com)                       | Mangás & Novels Traduzidos                       |  🟢 Ativo   |
 |      <img src="src/ApenasUmaFa/icon.png" width="28" height="28" alt="Apenas Uma Fã" />      | **Apenas Uma Fã**      | `1.0.3`  | [apenasuma-fa.blogspot.com](https://apenasuma-fa.blogspot.com)       | Obras Independentes                              |  🟢 Ativo   |
 |       <img src="src/ArthurScan/icon.png" width="28" height="28" alt="Arthur Scan" />        | **Arthur Scan**        | `1.0.6`  | [arthurscan.xyz](https://arthurscan.xyz)                             | Ação & Cultivação                                |  🟢 Ativo   |
 |        <img src="src/Astratoons/icon.png" width="28" height="28" alt="AstraToons" />        | **AstraToons**         | `1.0.4`  | [astratoons.com](https://astratoons.com)                             | Webtoons & Mangás                                |  🟢 Ativo   |
