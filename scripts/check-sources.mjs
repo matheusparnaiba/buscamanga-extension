@@ -15,9 +15,7 @@ const SOURCES = [
   { id: "BrasilHentai", name: "Brasil Hentai", url: "https://brasilhentai.com" },
   { id: "BRScans", name: "BRScans", url: "https://brscans.vercel.app" },
   { id: "Capitoons", name: "Capitoons", url: "https://capitoons.com" },
-  { id: "CovenScan", name: "Coven Scan", url: "https://covendasbruxonas.com/bruxonas" },
   { id: "EgoToons", name: "Ego Toons", url: "https://egotoons.com" },
-  { id: "EuphoriaScan", name: "Euphoria Scan", url: "https://euphoriascan.com" },
   { id: "Fliptru", name: "Fliptru", url: "https://fliptru.com.br" },
   { id: "FlowerManga", name: "Flower Mangas", url: "https://flowermangas.net", cloudflare: true },
   { id: "GalaxScans", name: "GALAX Scans", url: "https://galaxscanlator.blogspot.com" },
@@ -71,7 +69,6 @@ const SOURCES = [
   { id: "UniversoHentai", name: "Universo Hentai", url: "https://universohentai.com" },
   { id: "Vegitoons", name: "Vegitoons", url: "https://vegitoons.black" },
   { id: "YomuComics", name: "Yomu Comics", url: "https://yomumangas.com", cloudflare: true },
-  { id: "YuriOnAir", name: "Yuri on Air", url: "https://yurionair.top" },
   { id: "ZettaHQ", name: "ZettaHQ", url: "https://zettahq.com" },
 ];
 
