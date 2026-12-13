@@ -9,7 +9,7 @@
 Coleção otimizada de fontes para leitura de mangás, manhwas, manhuas e quadrinhos nacionais diretamente no aplicativo Paperback.
 
 [![Paperback v0.9+](https://img.shields.io/badge/Paperback-v0.9+-F97316?style=for-the-badge&logo=apple&logoColor=white)](https://paperback.moe/)
-[![Fontes Disponíveis](https://img.shields.io/badge/Fontes-66%20Dispon%C3%ADveis-10B981?style=for-the-badge&logo=safari&logoColor=white)](#-fontes-disponíveis)
+[![Fontes Disponíveis](https://img.shields.io/badge/Fontes-63%20Dispon%C3%ADveis-10B981?style=for-the-badge&logo=safari&logoColor=white)](#-fontes-disponíveis)
 [![TypeScript](https://img.shields.io/badge/TypeScript-007ACC?style=for-the-badge&logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
 [![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg?style=for-the-badge)](LICENSE)
 [![GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Ativo-success?style=for-the-badge&logo=github)](https://matheusparnaiba.github.io/buscamanga-extension/)
@@ -32,7 +32,7 @@ O **BuscaMangá Extension** é um repositório desenvolvido para suprir a demand
 
 ## 📦 Fontes Disponíveis
 
-Todas as 66 extensões estão catalogadas e sincronizadas no GitHub Pages:
+Todas as 63 extensões estão catalogadas e sincronizadas no GitHub Pages:
 
 |                                            Ícone                                            | Nome                   |  Versão  | Site Oficial                                                         | Categoria / Recurso                              |   Status    |
 | :-----------------------------------------------------------------------------------------: | :--------------------- | :------: | :------------------------------------------------------------------- | :----------------------------------------------- | :---------: |
@@ -44,9 +44,7 @@ Todas as 66 extensões estão catalogadas e sincronizadas no GitHub Pages:
 |     <img src="src/BrasilHentai/icon.png" width="28" height="28" alt="Brasil Hentai" />      | **Brasil Hentai**      | `1.0.5`  | [brasilhentai.com](https://brasilhentai.com)                         | Doujinshis & Mangás • +18                        |  🟢 Ativo   |
 |           <img src="src/BRScans/icon.png" width="28" height="28" alt="BRScans" />           | **BRScans**            | `1.0.2`  | [brscans.vercel.app](https://brscans.vercel.app)                     | Leitor Ágil na Vercel                            |  🟢 Ativo   |
 |         <img src="src/Capitoons/icon.png" width="28" height="28" alt="Capitoons" />         | **Capitoons**          | `1.0.1`  | [capitoons.com](https://capitoons.com)                               | Webtoons & Manhwas                               |  🟢 Ativo   |
-|        <img src="src/CovenScan/icon.png" width="28" height="28" alt="Coven Scan" />         | **Coven Scan**         | `1.0.2`  | [covendasbruxonas.com](https://covendasbruxonas.com/bruxonas)        | Smut & Romance Adulto • +18                      |  🟢 Ativo   |
 |         <img src="src/EgoToons/icon.png" width="28" height="28" alt="Ego Toons" />          | **Ego Toons**          | `1.0.2`  | [egotoons.com](https://egotoons.com)                                 | Manhwas & Webtoons (API)                         |  🟢 Ativo   |
-|     <img src="src/EuphoriaScan/icon.png" width="28" height="28" alt="Euphoria Scan" />      | **Euphoria Scan**      | `1.0.2`  | [euphoriascan.com](https://euphoriascan.com)                         | Pornhwas & Webtoons • +18                        |  🟢 Ativo   |
 |           <img src="src/Fliptru/icon.png" width="28" height="28" alt="Fliptru" />           | **Fliptru**            | `1.0.4`  | [fliptru.com.br](https://fliptru.com.br)                             | Quadrinhos Nacionais Independentes               |  🟢 Ativo   |
 |      <img src="src/FlowerManga/icon.png" width="28" height="28" alt="Flower Mangas" />      | **Flower Mangas**      | `1.0.5`  | [flowermangas.net](https://flowermangas.net)                         | Mangás & Manhwas • `Bypass Cloudflare` 🛡️        |  🟢 Ativo   |
 |       <img src="src/GalaxScans/icon.png" width="28" height="28" alt="GALAX Scans" />        | **GALAX Scans**        | `1.0.5`  | [galaxscanlator.blogspot.com](https://galaxscanlator.blogspot.com)   | Shonen & Fantasia                                |  🟢 Ativo   |
@@ -87,7 +85,7 @@ Todas as 66 extensões estão catalogadas e sincronizadas no GitHub Pages:
 |     <img src="src/NebulosaScan/icon.png" width="28" height="28" alt="Nebulosa Scan" />      | **Nebulosa Scan**      | `1.0.7`  | [nebulosascan.com](https://nebulosascan.com)                         | Scans Exclusivas                                 |  🟢 Ativo   |
 |      <img src="src/NexusMangas/icon.png" width="28" height="28" alt="Nexus Mangás" />       | **Nexus Mangás**       | `1.0.5`  | [www.nexusmangas.com](https://www.nexusmangas.com)                   | Manhwas & Mangás • Supabase                      |  🟢 Ativo   |
 |        <img src="src/NHentaiBR/icon.png" width="28" height="28" alt="NHentai BR" />         | **NHentai BR**         | `1.0.7`  | [nhentaibr.com](https://nhentaibr.com)                               | Hentai & Doujinshi • +18                         |  🟢 Ativo   |
-|        <img src="src/NinjaScan/icon.png" width="28" height="28" alt="Ninja Scan" />         | **Ninja Scan**         | `1.0.2`  | [ninjacomics.xyz](https://ninjacomics.xyz)                           | Ação & Cultivação                                |  🟢 Ativo   |
+|        <img src="src/NinjaScan/icon.png" width="28" height="28" alt="Ninja Scan" />         | **Ninja Scan**         | `1.0.3`  | [ninjacomics.xyz](https://ninjacomics.xyz)                           | Ação & Cultivação                                |  🟢 Ativo   |
 |         <img src="src/OneReader/icon.png" width="28" height="28" alt="OneReader" />         | **OneReader**          | `1.0.4`  | [onereader.net](https://onereader.net)                               | Leitor Diário de Mangás                          |  🟢 Ativo   |
 |     <img src="src/PizzariaScan/icon.png" width="28" height="28" alt="Pizzaria Scan" />      | **Pizzaria Scan**      | `1.0.2`  | [pizzariacomics.com](https://pizzariacomics.com)                     | Mangás & Webtoons                                |  🟢 Ativo   |
 |       <img src="src/SuperEcchi/icon.png" width="28" height="28" alt="Super Ecchi" />        | **Super Ecchi**        | `1.0.1`  | [superecchi.com](https://superecchi.com)                             | Ecchi & Hentai • +18                             |  🟢 Ativo   |
@@ -100,7 +98,6 @@ Todas as 66 extensões estão catalogadas e sincronizadas no GitHub Pages:
 |   <img src="src/UniversoHentai/icon.png" width="28" height="28" alt="Universo Hentai" />    | **Universo Hentai**    | `1.0.0`  | [universohentai.com](https://universohentai.com)                     | Galerias de Hentai • +18                         |  🟢 Ativo   |
 |         <img src="src/Vegitoons/icon.png" width="28" height="28" alt="Vegitoons" />         | **Vegitoons**          | `1.0.1`  | [vegitoons.black](https://vegitoons.black)                           | Manhwas & Webtoons                               |  🟢 Ativo   |
 |       <img src="src/YomuComics/icon.png" width="28" height="28" alt="Yomu Comics" />        | **Yomu Comics**        | `1.0.2`  | [yomumangas.com](https://yomumangas.com)                             | Mangás, Manhwas & Novels                         |  🟢 Ativo   |
-|        <img src="src/YuriOnAir/icon.png" width="28" height="28" alt="Yuri on Air" />        | **Yuri on Air**        | `1.0.7`  | [yurionair.top](https://yurionair.top)                               | Yuri & Shoujo Ai                                 |  🟢 Ativo   |
 |           <img src="src/ZettaHQ/icon.png" width="28" height="28" alt="ZettaHQ" />           | **ZettaHQ**            | `1.0.3`  | [zettahq.com](https://zettahq.com)                                   | Hentai 3D & Comics • +18                         |  🟢 Ativo   |
 
 > ℹ️ _Sites protegidos por Cloudflare utilizam rotinas de bypass compatíveis com o ambiente de execução do Paperback._
@@ -215,7 +212,7 @@ buscamanga-extension/
 │   ├── NebulosaScan/
 │   ├── NHentaiBR/
 │   ├── TaoSect/
-│   └── YuriOnAir/
+│   └── ZettaHQ/
 ├── root-index.html       # Landing page do repositório no GitHub Pages
 ├── template.html         # Template do catálogo web dinâmico (0.9/stable)
 └── README.md             # Documentação oficial do projeto

@@ -202,19 +202,40 @@ export class NinjaScanExtension implements ExtensionImpl<typeof ContentTemplateC
         if (mangaId && title && !seenIds.has(mangaId)) {
           seenIds.add(mangaId);
           const chapLink = $(el)
-            .find("span.chapter a, div.list-chapter div.chapter-item a")
+            .find(
+              "span.chapter a, div.list-chapter div.chapter-item a, .chapter-item a, .chapter a",
+            )
             .first();
+          const chapHref = chapLink.attr("href") || "";
           const subtitle = chapLink.text().trim() || undefined;
+          const imageUrl =
+            img ||
+            `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
 
-          items.push({
-            mangaId,
-            title,
-            imageUrl:
-              img ||
-              `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`,
-            subtitle,
-            type: section.id === "popular" ? "prominentCarouselItem" : "simpleCarouselItem",
-          });
+          if (section.id === "updates") {
+            const chapterId =
+              chapHref
+                .replace(BASE_URL, "")
+                .split("?")[0]!
+                .replace(/^\/+/, "")
+                .replace(/\/+$/, "") || mangaId;
+            items.push({
+              mangaId,
+              chapterId,
+              title,
+              imageUrl,
+              subtitle,
+              type: "chapterUpdatesCarouselItem",
+            });
+          } else {
+            items.push({
+              mangaId,
+              title,
+              imageUrl,
+              subtitle,
+              type: section.id === "popular" ? "prominentCarouselItem" : "simpleCarouselItem",
+            });
+          }
         }
       });
 
