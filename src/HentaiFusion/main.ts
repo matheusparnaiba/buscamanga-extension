@@ -28,9 +28,34 @@ const BASE_URL = "https://hentaifusion.me";
 function sanitizeImageUrl(raw: string): string {
   if (!raw) return "";
   let src = raw.trim();
-  if (src.startsWith("//")) src = "https:" + src;
+  if (/^http:\/\//i.test(src)) src = src.replace(/^http:\/\//i, "https://");
+  else if (src.startsWith("//")) src = "https:" + src;
   else if (src.startsWith("/")) src = BASE_URL + src;
   return encodeURI(src).replace(/%2520/g, "%20").replace(/ /g, "%20");
+}
+
+function getImageSrc($img: cheerio.Cheerio<any>): string {
+  let src =
+    $img.attr("data-lazy-src") ||
+    $img.attr("data-src") ||
+    $img.attr("data-lzl-src") ||
+    $img.attr("data-original") ||
+    "";
+
+  if (!src || src.startsWith("data:")) {
+    const rawSrc = $img.attr("src") || $img.attr("data-cfsrc") || "";
+    if (rawSrc && !rawSrc.startsWith("data:")) {
+      src = rawSrc;
+    }
+  }
+
+  if (!src || src.startsWith("data:")) {
+    const noscript = $img.parent().find("noscript").text();
+    const match = noscript.match(/src=["']([^"']+)["']/i);
+    if (match?.[1]) src = match[1];
+  }
+
+  return sanitizeImageUrl(src);
 }
 
 export class HentaiFusionExtension implements ExtensionImpl<typeof HentaiFusionConfig> {
@@ -88,10 +113,10 @@ export class HentaiFusionExtension implements ExtensionImpl<typeof HentaiFusionC
         if (!href.includes("hentaifusion.me") && !href.startsWith("/")) return;
 
         const title = link.attr("title") || $(el).find("span.thumb-titulo").text().trim();
-        const img = sanitizeImageUrl(link.find("img").attr("src") || "");
+        const img = getImageSrc(link.find("img").first());
 
         const mangaId = href
-          .replace("https://hentaifusion.me/", "")
+          .replace(/^https?:\/\/hentaifusion\.me\/?/i, "")
           .replace(/^\/+/, "")
           .replace(/\/+$/, "");
 
@@ -140,10 +165,10 @@ export class HentaiFusionExtension implements ExtensionImpl<typeof HentaiFusionC
         if (!href.includes("hentaifusion.me") && !href.startsWith("/")) return;
 
         const title = link.attr("title") || $(el).find("span.thumb-titulo").text().trim();
-        const img = sanitizeImageUrl(link.find("img").attr("src") || "");
+        const img = getImageSrc(link.find("img").first());
 
         const mangaId = href
-          .replace("https://hentaifusion.me/", "")
+          .replace(/^https?:\/\/hentaifusion\.me\/?/i, "")
           .replace(/^\/+/, "")
           .replace(/\/+$/, "");
 
@@ -176,7 +201,7 @@ export class HentaiFusionExtension implements ExtensionImpl<typeof HentaiFusionC
     const $ = cheerio.load(html);
 
     const title = $("h1.post-titulo").first().text().trim() || mangaId;
-    const img = sanitizeImageUrl($("div.post-capa img").first().attr("src") || "");
+    const img = getImageSrc($("div.post-capa img").first());
     const synopsis = $("div.post-texto p").first().text().trim();
 
     const tags: Tag[] = [];
@@ -224,8 +249,7 @@ export class HentaiFusionExtension implements ExtensionImpl<typeof HentaiFusionC
     const seen = new Set<string>();
 
     $("ul.post-fotos > li > img").each((_, el) => {
-      const src = $(el).attr("data-src") || $(el).attr("src") || "";
-      const clean = sanitizeImageUrl(src);
+      const clean = getImageSrc($(el));
       if (clean && !clean.startsWith("data:") && !seen.has(clean)) {
         seen.add(clean);
         pages.push(clean);

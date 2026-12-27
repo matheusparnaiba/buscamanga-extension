@@ -4,7 +4,7 @@ export default {
   name: "Yomu Comics",
   description:
     "Extensão oficial do Yomu Comics / Yomu Mangás para leitura de mangás, manhwas e novels em português.",
-  version: "1.0.2",
+  version: "1.0.3",
   icon: "icon.png",
   language: "pt-BR",
   contentRating: ContentRating.EVERYONE,

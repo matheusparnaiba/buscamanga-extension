@@ -10,6 +10,9 @@ const BASE_URL = "https://yomumangas.com";
 
 export class MainInterceptor extends PaperbackInterceptor {
   override async interceptRequest(request: Request): Promise<Request> {
+    if (/^http:\/\//i.test(request.url)) {
+      request.url = request.url.replace(/^http:\/\//i, "https://");
+    }
     const cfUserAgent = Application.getState("yomu_cf_user_agent") as string | undefined;
     const ua = cfUserAgent ?? (await Application.getDefaultUserAgent());
 

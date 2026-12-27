@@ -1,3 +1,4 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
 import {
   BasicRateLimiter,
   ContentRating,
@@ -30,7 +31,8 @@ const BASE_URL = "https://montetaiscanlator.xyz";
 function sanitizeImageUrl(raw: string): string {
   if (!raw) return "";
   let src = raw.trim().replace(/-\d+x\d+(\.[a-zA-Z0-9]+)$/, "$1");
-  if (src.startsWith("//")) src = "https:" + src;
+  if (/^http:\/\//i.test(src)) src = src.replace(/^http:\/\//i, "https://");
+  else if (src.startsWith("//")) src = "https:" + src;
   else if (src.startsWith("/")) src = BASE_URL + src;
   try {
     src = decodeURI(src);
@@ -83,6 +85,18 @@ function sanitizeTagId(raw: string): string {
   );
 }
 
+function extractMangaId(href: string): string {
+  const match = href.match(/\/obra\/([^/?#]+)/i);
+  return match?.[1] ? match[1].trim() : "";
+}
+
+function extractChapterId(href: string): string {
+  return href
+    .replace(/^https?:\/\/montetaiscanlator\.xyz/i, "")
+    .replace(/^\/+/, "")
+    .replace(/\/+$/, "");
+}
+
 function parsePortugueseDate(dateStr: string | null | undefined): Date | undefined {
   if (!dateStr) return undefined;
   const str = dateStr
@@ -122,81 +136,6 @@ function parsePortugueseDate(dateStr: string | null | undefined): Date | undefin
     return new Date(now.getTime() - parseInt(dayMatch[1], 10) * 86400 * 1000);
   }
 
-  const weekMatch = str.match(/(?:ha\s*)?(\d+)\s*(?:semanas?|weeks?)(?:\s*(?:atras|ago))?/);
-  if (weekMatch?.[1]) {
-    return new Date(now.getTime() - parseInt(weekMatch[1], 10) * 7 * 86400 * 1000);
-  }
-
-  const monthMatch = str.match(/(?:ha\s*)?(\d+)\s*(?:mes|meses|months?)(?:\s*(?:atras|ago))?/);
-  if (monthMatch?.[1]) {
-    return new Date(now.getTime() - parseInt(monthMatch[1], 10) * 30 * 86400 * 1000);
-  }
-
-  const yearMatch = str.match(/(?:ha\s*)?(\d+)\s*(?:anos?|years?)(?:\s*(?:atras|ago))?/);
-  if (yearMatch?.[1]) {
-    return new Date(now.getTime() - parseInt(yearMatch[1], 10) * 365 * 86400 * 1000);
-  }
-
-  const MONTHS_PT: Record<string, number> = {
-    janeiro: 0,
-    jan: 0,
-    january: 0,
-    fevereiro: 1,
-    fev: 1,
-    february: 1,
-    feb: 1,
-    marco: 2,
-    mar: 2,
-    march: 2,
-    abril: 3,
-    abr: 3,
-    april: 3,
-    apr: 3,
-    maio: 4,
-    mai: 4,
-    may: 4,
-    junho: 5,
-    jun: 5,
-    june: 5,
-    julho: 6,
-    jul: 6,
-    july: 6,
-    agosto: 7,
-    ago: 7,
-    august: 7,
-    setembro: 8,
-    set: 8,
-    september: 8,
-    sep: 8,
-    outubro: 9,
-    out: 9,
-    october: 9,
-    oct: 9,
-    novembro: 10,
-    nov: 10,
-    november: 10,
-    dezembro: 11,
-    dez: 11,
-    december: 11,
-    dec: 11,
-  };
-
-  const mdyMatch = str.match(/([a-z]+)\s+(\d{1,2}),?\s+(\d{4})/);
-  if (mdyMatch?.[1] && mdyMatch[2] && mdyMatch[3]) {
-    const mIdx = MONTHS_PT[mdyMatch[1]];
-    if (mIdx !== undefined) {
-      return new Date(parseInt(mdyMatch[3], 10), mIdx, parseInt(mdyMatch[2], 10));
-    }
-  }
-
-  const dmyMatch = str.match(/(\d{1,2})\s*(?:de)?\s*([a-z]+)\s*(?:de)?,?\s*(\d{4})/);
-  if (dmyMatch?.[1] && dmyMatch[2] && dmyMatch[3]) {
-    const mIdx = MONTHS_PT[dmyMatch[2]];
-    if (mIdx !== undefined) {
-      return new Date(parseInt(dmyMatch[3], 10), mIdx, parseInt(dmyMatch[1], 10));
-    }
-  }
-
   const slashMatch = str.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
   if (slashMatch?.[1] && slashMatch[2] && slashMatch[3]) {
     return new Date(
@@ -215,14 +154,12 @@ function parsePortugueseDate(dateStr: string | null | undefined): Date | undefin
     );
   }
 
-  const shortYearMatch = str.match(/(\d{1,2})[/-](\d{1,2})[/-](\d{2})/);
-  if (shortYearMatch?.[1] && shortYearMatch[2] && shortYearMatch[3]) {
-    const yr = 2000 + parseInt(shortYearMatch[3], 10);
-    return new Date(yr, parseInt(shortYearMatch[2], 10) - 1, parseInt(shortYearMatch[1], 10));
-  }
-
   const parsed = new Date(dateStr);
   return isNaN(parsed.getTime()) ? undefined : parsed;
+}
+
+function fallbackAvatar(title: string): string {
+  return `https://ui-avatars.com/api/?name=${encodeURIComponent(title || "Manga")}&background=random`;
 }
 
 export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateConfig> {
@@ -240,8 +177,9 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
   mainInterceptor = new MainInterceptor("main");
 
   private async fetchHtml(url: string): Promise<string> {
+    const safeUrl = url.replace(/^http:\/\//i, "https://");
     for (let attempt = 0; attempt < 5; attempt++) {
-      const [res, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+      const [res, buffer] = await Application.scheduleRequest({ url: safeUrl, method: "GET" });
       const html = Application.arrayBufferToUTF8String(buffer);
       if ((res.status === 429 || html.includes("Error 1015")) && attempt < 4) {
         await Application.sleep(4);
@@ -249,7 +187,7 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
       }
       return html;
     }
-    const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+    const [_, buffer] = await Application.scheduleRequest({ url: safeUrl, method: "GET" });
     return Application.arrayBufferToUTF8String(buffer);
   }
 
@@ -281,40 +219,43 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
       },
       {
         id: "new_manga",
-        title: "Mais Novos",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
-        id: "manhwa",
-        title: "Manhwas",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
-        id: "manhua",
-        title: "Manhuas & Cultivação",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
-        id: "artes_marciais",
-        title: "Artes Marciais",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
-        id: "sistema",
-        title: "Sistema",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
-        id: "acao",
-        title: "Ação",
-        type: DiscoverSectionType.simpleCarousel,
-      },
-      {
-        id: "fantasia",
-        title: "Fantasia",
+        title: "Catálogo",
         type: DiscoverSectionType.simpleCarousel,
       },
     ];
+  }
+
+  private parseCatalogCards($: cheerio.CheerioAPI): SearchResultItem[] {
+    const items: SearchResultItem[] = [];
+    const seenIds = new Set<string>();
+
+    $("a[href*='/obra/']").each((_, el) => {
+      const $a = $(el);
+      const href = $a.attr("href") || "";
+      if (/\/obra\/[^/]+\/capitulo-/i.test(href)) return;
+
+      const mangaId = extractMangaId(href);
+      if (!mangaId || seenIds.has(mangaId)) return;
+
+      const img = getImageSrc($a.find(".mtv-card-art img, img").first());
+      const title =
+        $a.find("h3, h2").first().text().replace(/\s+/g, " ").trim() ||
+        $a.text().replace(/\s+/g, " ").trim();
+      const subtitle = $a.find("p").first().text().replace(/\s+/g, " ").trim() || undefined;
+
+      if (!title || title.toLowerCase() === "ler agora") return;
+      seenIds.add(mangaId);
+
+      items.push({
+        mangaId,
+        title,
+        subtitle,
+        imageUrl: img || fallbackAvatar(title),
+        contentRating: ContentRating.EVERYONE,
+      });
+    });
+
+    return items;
   }
 
   async getDiscoverSectionItems(
@@ -329,36 +270,28 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
         const html = await this.fetchHtml(`${BASE_URL}/`);
         const $ = cheerio.load(html);
         const items: DiscoverSectionItem[] = [];
+        const seenIds = new Set<string>();
 
-        $(".mt-featured-slider article.mt-featured-slide").each((_, el) => {
-          const title = $(el)
-            .find(".mt-featured-slide__title a, h2 a, h3 a, .mt-featured-slide__title")
-            .first()
-            .text()
-            .replace(/\s+/g, " ")
-            .trim();
-          const href = $(el).find("a[href*='/manga/']").first().attr("href") || "";
-          const style = $(el).attr("style") || "";
-          const bgMatch = style.match(/--mt-hero-bg\s*:\s*url\(['"]?([^'")]+)['"]?\)/i);
-          const img = sanitizeImageUrl((bgMatch?.[1] || $(el).find("img").attr("src")) ?? "");
-          const pills = $(el)
-            .find(".mt-featured-pill")
-            .map((_, p) => $(p).text().trim())
-            .get()
-            .join(" • ");
-          const idMatch = href.match(/\/manga\/([^/]+)/);
-          const mangaId = (idMatch?.[1] ?? href) as string;
+        $(".mt-featured-slide").each((_, el) => {
+          const $slide = $(el);
+          const titleLink = $slide.find(".mt-featured-slide__title a").first();
+          const href =
+            titleLink.attr("href") ||
+            $slide.find("a.mt-featured-slide__poster").first().attr("href") ||
+            "";
+          const mangaId = extractMangaId(href);
+          const title = titleLink.text().replace(/\s+/g, " ").trim();
+          const img = getImageSrc($slide.find(".mt-featured-slide__poster img, img").first());
+          const subtitle =
+            $slide.find(".mt-featured-pill--status").first().text().trim() || undefined;
 
-          if (mangaId && title) {
+          if (mangaId && title && !seenIds.has(mangaId)) {
+            seenIds.add(mangaId);
             items.push({
               mangaId,
               title,
-              imageUrl:
-                img ||
-                "https://ui-avatars.com/api/?name=" +
-                  encodeURIComponent(title) +
-                  "&background=random",
-              subtitle: pills || undefined,
+              subtitle,
+              imageUrl: img || fallbackAvatar(title),
               type: "prominentCarouselItem",
               contentRating: ContentRating.EVERYONE,
             });
@@ -368,104 +301,81 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
         return { items, metadata: undefined };
       }
 
-      if (section.id === "updates") {
-        const url = page === 1 ? `${BASE_URL}/` : `${BASE_URL}/page/${page}/`;
-        const html = await this.fetchHtml(url);
-        const $ = cheerio.load(html);
-        const items: DiscoverSectionItem[] = [];
-        const seenIds = new Set<string>();
-
-        $(".mt-home-lab-catalog__grid article.mt-manga-catalog-card").each((_, el) => {
-          const title = $(el)
-            .find(".mt-manga-catalog-card__title a, h2 a")
-            .first()
-            .text()
-            .replace(/\s+/g, " ")
-            .trim();
-          const href =
-            $(el)
-              .find(".mt-manga-catalog-card__title a, a.mt-manga-catalog-card__poster")
-              .first()
-              .attr("href") || "";
-          const img = getImageSrc($(el).find(".mt-manga-catalog-card__poster img, img").first());
-
-          const firstChap = $(el)
-            .find(".mt-manga-catalog-card__chapters a.mt-manga-catalog-card__chapter")
-            .first();
-          const chapHref = firstChap.attr("href") || "";
-          const chapLabel = firstChap.find(".mt-manga-catalog-card__chapter-label").text().trim();
-          const chapDate = firstChap.find(".mt-manga-catalog-card__chapter-side").text().trim();
-          const subtitle =
-            [chapLabel, chapDate].filter(Boolean).join(" • ") ||
-            $(el).find(".mt-manga-catalog-card__type").text().trim() ||
-            "Capítulo";
-
-          const idMatch = href.match(/\/manga\/([^/]+)/);
-          const mangaId = (idMatch?.[1] ?? href) as string;
-
-          if (mangaId && title && !seenIds.has(mangaId)) {
-            seenIds.add(mangaId);
-            items.push({
-              mangaId,
-              chapterId: chapHref || mangaId,
-              title,
-              subtitle,
-              imageUrl:
-                img ||
-                "https://ui-avatars.com/api/?name=" +
-                  encodeURIComponent(title) +
-                  "&background=random",
-              type: "chapterUpdatesCarouselItem",
-              contentRating: ContentRating.EVERYONE,
-            });
-          }
-        });
-
-        const hasNextPage =
-          $(".pagination a, .nav-links a, a[href*='/page/" + (page + 1) + "/']").length > 0 ||
-          items.length >= 18;
-        return {
-          items,
-          metadata: hasNextPage ? page + 1 : undefined,
-        };
-      }
-
-      if (section.id === "popular" && page === 1) {
+      if (section.id === "popular") {
+        if (page > 1) return { items: [], metadata: undefined };
         const html = await this.fetchHtml(`${BASE_URL}/`);
         const $ = cheerio.load(html);
         const items: DiscoverSectionItem[] = [];
         const seenIds = new Set<string>();
 
-        $(".mt-popular-home article.mt-popular-home__card").each((_, el) => {
-          const title = $(el)
-            .find(".mt-popular-home__title a, h3 a")
+        $(".mtv-popular a[href*='/obra/']").each((_, el) => {
+          const $a = $(el);
+          const href = $a.attr("href") || "";
+          const mangaId = extractMangaId(href);
+          if (!mangaId || seenIds.has(mangaId)) return;
+
+          const ariaLabel = $a.attr("aria-label") || "";
+          const ariaMatch = ariaLabel.match(/lugar:\s*(.+?)(?:,\s*[\d.]+\s*visualiza|$)/i);
+          const title =
+            $a
+              .find("h3, .mtv-popular-title, span.title")
+              .first()
+              .text()
+              .replace(/\s+/g, " ")
+              .trim() ||
+            ariaMatch?.[1]?.trim() ||
+            mangaId;
+          const img = getImageSrc($a.find(".mtv-popular-cover img, img").first());
+
+          seenIds.add(mangaId);
+          items.push({
+            mangaId,
+            title,
+            imageUrl: img || fallbackAvatar(title),
+            type: "simpleCarouselItem",
+            contentRating: ContentRating.EVERYONE,
+          });
+        });
+
+        return { items, metadata: undefined };
+      }
+
+      if (section.id === "updates" && page === 1) {
+        const html = await this.fetchHtml(`${BASE_URL}/`);
+        const $ = cheerio.load(html);
+        const items: DiscoverSectionItem[] = [];
+        const seenIds = new Set<string>();
+
+        $(".mtv-recent-updates article").each((_, el) => {
+          const $art = $(el);
+          const coverLink = $art.find("a.mtv-update-cover, a[href*='/obra/']").first();
+          const href = coverLink.attr("href") || "";
+          const mangaId = extractMangaId(href);
+          const title = $art
+            .find(".mtv-update-info h3 a, h3 a, h3")
             .first()
             .text()
             .replace(/\s+/g, " ")
             .trim();
-          const href =
-            $(el).find("a.mt-popular-home__thumb, a[href*='/manga/']").first().attr("href") || "";
-          const img = getImageSrc($(el).find("img").first());
-          const rank = $(el).find(".mt-popular-home__rank").text().trim();
-          const views = $(el).find(".mt-popular-home__views").text().trim();
-          const subtitle = [rank, views].filter(Boolean).join(" • ");
-          const idMatch = href.match(/\/manga\/([^/]+)/);
-          const mangaId = (idMatch?.[1] ?? href) as string;
+          const img = getImageSrc($art.find(".mtv-update-cover img, img").first());
+          const chapLink = $art.find("a[href*='/capitulo-']").first();
+          const chapHref = chapLink.attr("href") || "";
+          const chapterId = chapHref ? extractChapterId(chapHref) : "";
+          const subtitle = chapLink.text().replace(/\s+/g, " ").trim() || undefined;
 
           if (mangaId && title && !seenIds.has(mangaId)) {
             seenIds.add(mangaId);
-            items.push({
-              mangaId,
-              title,
-              imageUrl:
-                img ||
-                "https://ui-avatars.com/api/?name=" +
-                  encodeURIComponent(title) +
-                  "&background=random",
-              subtitle: subtitle || undefined,
-              type: "simpleCarouselItem",
-              contentRating: ContentRating.EVERYONE,
-            });
+            if (chapterId) {
+              items.push({
+                mangaId,
+                chapterId,
+                title,
+                subtitle,
+                imageUrl: img || fallbackAvatar(title),
+                type: "chapterUpdatesCarouselItem",
+                contentRating: ContentRating.EVERYONE,
+              });
+            }
           }
         });
 
@@ -474,79 +384,35 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
         }
       }
 
-      let catalogUrl = `${BASE_URL}/manga/?pg=${page}`;
-      if (section.id === "popular") {
-        catalogUrl = `${BASE_URL}/manga/?ordem=views&pg=${page}`;
-      } else if (section.id === "new_manga") {
-        catalogUrl = `${BASE_URL}/manga/?ordem=new-manga&pg=${page}`;
-      } else if (section.id === "manhwa") {
-        catalogUrl = `${BASE_URL}/manga/?genero=manhwa&pg=${page}`;
-      } else if (section.id === "manhua") {
-        catalogUrl = `${BASE_URL}/manga/?tipo=manhua&pg=${page}`;
-      } else if (section.id === "artes_marciais") {
-        catalogUrl = `${BASE_URL}/manga/?genero=artes-marciais&pg=${page}`;
-      } else if (section.id === "sistema") {
-        catalogUrl = `${BASE_URL}/manga/?genero=sistema&pg=${page}`;
-      } else if (section.id === "acao") {
-        catalogUrl = `${BASE_URL}/manga/?genero=acao&pg=${page}`;
-      } else if (section.id === "fantasia") {
-        catalogUrl = `${BASE_URL}/manga/?genero=fantasia&pg=${page}`;
-      }
-
-      const html = await this.fetchHtml(catalogUrl);
+      // Catalog / paginated updates fallback using /obras/?mt_page=N
+      const url = page > 1 ? `${BASE_URL}/obras/?mt_page=${page}` : `${BASE_URL}/obras/`;
+      const html = await this.fetchHtml(url);
       const $ = cheerio.load(html);
-      const items: DiscoverSectionItem[] = [];
-      const seenIds = new Set<string>();
+      const cards = this.parseCatalogCards($);
+      const hasNext = $(`a[href*="mt_page=${page + 1}"]`).length > 0;
 
-      $("article.mt-manga-catalog-card").each((_, el) => {
-        const title = $(el)
-          .find(".mt-manga-catalog-card__title a, h2 a")
-          .first()
-          .text()
-          .replace(/\s+/g, " ")
-          .trim();
-        const href =
-          $(el)
-            .find(".mt-manga-catalog-card__title a, a.mt-manga-catalog-card__poster")
-            .first()
-            .attr("href") || "";
-        const img = getImageSrc($(el).find(".mt-manga-catalog-card__poster img, img").first());
-        const type = $(el).find(".mt-manga-catalog-card__type").text().trim();
-        const views = $(el).find(".mt-manga-catalog-card__metric").first().text().trim();
-        const subtitle = views || type || undefined;
-        const idMatch = href.match(/\/manga\/([^/]+)/);
-        const mangaId = (idMatch?.[1] ?? href) as string;
+      const items: DiscoverSectionItem[] = cards.map((card) => ({
+        mangaId: card.mangaId,
+        title: card.title,
+        subtitle: card.subtitle,
+        imageUrl: card.imageUrl,
+        type: "simpleCarouselItem",
+        contentRating: ContentRating.EVERYONE,
+      }));
 
-        if (mangaId && title && !seenIds.has(mangaId)) {
-          seenIds.add(mangaId);
-          items.push({
-            mangaId,
-            title,
-            imageUrl:
-              img ||
-              "https://ui-avatars.com/api/?name=" +
-                encodeURIComponent(title) +
-                "&background=random",
-            subtitle,
-            type: "simpleCarouselItem",
-            contentRating: ContentRating.EVERYONE,
-          });
-        }
-      });
-
-      const hasNextPage = items.length >= 20;
-      return { items, metadata: hasNextPage ? page + 1 : undefined };
+      return { items, metadata: hasNext ? page + 1 : undefined };
     } catch (e) {
-      console.error(`Erro ao carregar seção ${section.id} no Monte Tai:`, e);
+      console.error("Erro ao carregar seção " + section.id + " no MonteTai:", e);
       return { items: [], metadata: undefined };
     }
   }
 
   async getAdvancedSearchForm(): Promise<AdvancedSearchForm> {
-    return new ContentTemplateAdvancedSearchForm({
+    const query: SearchQuery<ContentTemplateSearchMetadata> = {
       title: "",
-      metadata: { orderBy: "views" },
-    });
+      metadata: { orderBy: "views", genre: "all", status: "all" },
+    };
+    return new ContentTemplateAdvancedSearchForm(query);
   }
 
   async getSearchResults(
@@ -555,232 +421,147 @@ export class MonteTaiExtension implements ExtensionImpl<typeof ContentTemplateCo
     _sortingOption?: SortingOption,
   ): Promise<PagedResults<SearchResultItem>> {
     const page = metadata ?? 1;
-    const title = query.title?.trim() ?? "";
-    const orderBy = query.metadata?.orderBy ?? "views";
-    const genre = query.metadata?.genre;
-    const status = query.metadata?.status;
+    const term = query.title?.trim() || "";
+    const params: string[] = [];
+    if (term) params.push(`s=${encodeURIComponent(term)}`);
+    if (page > 1) params.push(`mt_page=${page}`);
+    const url = params.length > 0 ? `${BASE_URL}/obras/?${params.join("&")}` : `${BASE_URL}/obras/`;
 
-    let url: string;
-    if (title) {
-      url = `${BASE_URL}/manga/?busca=${encodeURIComponent(title)}&pg=${page}`;
-    } else {
-      const params = new URLSearchParams();
-      if (orderBy) params.set("ordem", orderBy);
-      if (genre && genre !== "all") params.set("genero", genre);
-      if (status && status !== "all") params.set("status", status);
-      params.set("pg", String(page));
-      url = `${BASE_URL}/manga/?${params.toString()}`;
-    }
+    const html = await this.fetchHtml(url);
+    const $ = cheerio.load(html);
+    const items = this.parseCatalogCards($);
+    const hasNext = $(`a[href*="mt_page=${page + 1}"]`).length > 0;
 
-    const data = await this.fetchHtml(url);
-    const $ = cheerio.load(data);
-    const items: SearchResultItem[] = [];
-    const seenIds = new Set<string>();
-
-    $(
-      "article.mt-manga-catalog-card, .manga__item, .c-tabs-item__content, .page-item-detail, .search-wrap .row, .manga-item",
-    ).each((_, el) => {
-      const titleEl = $(el)
-        .find(
-          ".mt-manga-catalog-card__title a, .post-title h2 a, .post-title h3 a, .post-title a, h2 a, h3 a, h4 a, h5 a, h3",
-        )
-        .first();
-      const mangaTitle = titleEl.text().replace(/\s+/g, " ").trim();
-      const linkEl = $(el)
-        .find(
-          ".mt-manga-catalog-card__title a, .post-title h2 a, .post-title a, a[href*='/manga/'], a",
-        )
-        .first();
-      const href = linkEl.attr("href");
-      const img = getImageSrc($(el).find(".mt-manga-catalog-card__poster img, img").first());
-
-      if (href && mangaTitle) {
-        const idMatch = href.match(/\/manga\/([^/]+)/);
-        const mangaId = idMatch ? (idMatch[1] as string) : href;
-
-        if (!seenIds.has(mangaId)) {
-          seenIds.add(mangaId);
-          items.push({
-            mangaId,
-            title: mangaTitle,
-            imageUrl:
-              img ||
-              "https://ui-avatars.com/api/?name=" +
-                encodeURIComponent(mangaTitle) +
-                "&background=random",
-            contentRating: ContentRating.EVERYONE,
-          });
-        }
-      }
-    });
-
-    const hasNextPage = items.length >= 20;
     return {
       items,
-      metadata: hasNextPage ? page + 1 : undefined,
+      metadata: hasNext ? page + 1 : undefined,
     };
   }
 
   async getMangaDetails(mangaId: string): Promise<SourceManga> {
-    const url = `${BASE_URL}/manga/${mangaId}/`;
-    const data = await this.fetchHtml(url);
-    const $ = cheerio.load(data);
+    const cleanId = mangaId.replace(/^\/+|\/+$/g, "").replace(/^obra\//i, "");
+    const url = `${BASE_URL}/obra/${cleanId}/`;
+    const html = await this.fetchHtml(url);
+    const $ = cheerio.load(html);
 
-    const title =
-      $("h1, .mtx-hero-title, .post-title h1, .post-title h3")
-        .first()
-        .text()
-        .replace(/\s+/g, " ")
-        .trim() || mangaId.replace(/-/g, " ");
-
-    const image =
-      sanitizeImageUrl($("meta[property='og:image']").attr("content") || "") ||
-      sanitizeImageUrl($(".mtx-chapter-list").attr("data-mtx-cover") || "") ||
-      getImageSrc(
-        $("img.img-responsive, .mtx-hero-poster img, .summary_image img, .tab-summary img").first(),
-      );
-    const thumbnailUrl =
-      image ||
-      "https://ui-avatars.com/api/?name=" + encodeURIComponent(title) + "&background=random";
-
-    const synopsis =
-      $("meta[property='og:description']").attr("content") ||
-      $("meta[name='description']").attr("content") ||
-      $(
-        ".mtx-hero-subtitle, .description-summary .summary__content, .summary__content, .manga-excerpt, .post-content",
-      )
-        .first()
-        .text()
-        .trim() ||
-      "";
-
-    let status = "ongoing";
-    const statusText = $(
-      ".mtx-pill-status, .post-status .summary-content, .summary-heading:contains('Status') + .summary-content",
-    )
+    const title = $("h1#mtv-work-title, h1").first().text().replace(/\s+/g, " ").trim() || cleanId;
+    const img = getImageSrc($("img.mtv-work-cover, .mtv-work-cover-frame img").first());
+    const synopsis = $(".mtv-work-synopsis")
+      .first()
       .text()
-      .trim()
-      .toLowerCase();
-    if (statusText.includes("completo") || statusText.includes("completed")) {
-      status = "completed";
-    }
+      .replace(/^Sinopse\s*/i, "")
+      .replace(/\s+/g, " ")
+      .trim();
 
-    const author =
-      $(
-        ".author-content a, .mtx-hero-meta a, .summary-heading:contains('Autor') + .summary-content, .summary-heading:contains('Author') + .summary-content",
-      )
-        .first()
-        .text()
-        .trim() || "Desconhecido";
+    const rawStatus = $(".mtv-status").first().text().toLowerCase();
+    const status =
+      rawStatus.includes("conclu") ||
+      rawStatus.includes("completo") ||
+      rawStatus.includes("finaliz")
+        ? "COMPLETED"
+        : "ONGOING";
 
-    const genres: Tag[] = [];
-    const seenGenres = new Set<string>();
-
-    $(".genres-content a, .mtx-pill, a[href*='/genero/']").each((_, el) => {
-      const g = $(el).text().trim();
-      if (g) {
-        const id = sanitizeTagId(g);
-        if (!seenGenres.has(id)) {
-          seenGenres.add(id);
-          genres.push({ id, title: g });
-        }
+    const tags: Tag[] = [];
+    const seenTags = new Set<string>();
+    $(".mtv-work-genres a, .mtv-genres a, a[href*='genero'], a[href*='genre']").each((_, el) => {
+      const label = $(el).text().trim();
+      const id = sanitizeTagId(label);
+      if (label && !seenTags.has(id)) {
+        seenTags.add(id);
+        tags.push({ id, title: label });
       }
     });
 
     return {
-      mangaId,
+      mangaId: cleanId,
       mangaInfo: {
         primaryTitle: title,
         secondaryTitles: [],
-        thumbnailUrl,
+        thumbnailUrl: img || fallbackAvatar(title),
         synopsis,
-        contentRating: ContentRating.EVERYONE,
         status,
-        author,
-        tagGroups: [{ id: "genres", title: "Gêneros", tags: genres }],
-        artworkUrls: image ? [image] : [thumbnailUrl],
-        shareUrl: url,
+        tagGroups: tags.length > 0 ? [{ id: "genres", title: "Gêneros", tags }] : [],
+        contentRating: ContentRating.EVERYONE,
       },
     };
   }
 
   async getChapters(sourceManga: SourceManga, _sinceDate?: Date): Promise<Chapter[]> {
-    const slug = sourceManga.mangaId;
-    let chaptersData = "";
-
-    const pageData = await this.fetchHtml(`${BASE_URL}/manga/${slug}/`);
-    let $ = cheerio.load(pageData);
-
-    if ($("a.mtx-chapter-item, li.wp-manga-chapter, li.chapter-item").length === 0) {
-      try {
-        const ajaxReq = {
-          url: `${BASE_URL}/manga/${slug}/ajax/chapters/`,
-          method: "POST",
-        };
-        const [_, ajaxBuffer] = await Application.scheduleRequest(ajaxReq);
-        chaptersData = Application.arrayBufferToUTF8String(ajaxBuffer);
-        if (chaptersData) $ = cheerio.load(chaptersData);
-      } catch (e) {
-        console.error("Erro ao buscar capítulos via ajax/chapters:", e);
-      }
-    }
-
+    const cleanId = sourceManga.mangaId.replace(/^\/+|\/+$/g, "").replace(/^obra\//i, "");
     const chapters: Chapter[] = [];
-    const seenChapters = new Set<string>();
+    const seenIds = new Set<string>();
+    const maxPages = 15;
 
-    $("a.mtx-chapter-item, li.wp-manga-chapter, li.chapter-item").each((_, el) => {
-      const a = $(el).is("a") ? $(el) : $(el).find("a").first();
-      const href = a.attr("href")?.trim() ?? "";
-      const name = $(el).find(".mtx-chapter-title").text().trim() || a.text().trim();
-      const numMatch = name.match(/[\d.]+/);
-      const chapNum = numMatch ? parseFloat(numMatch[0]) : 0;
+    for (let page = 1; page <= maxPages; page++) {
+      const url =
+        page === 1
+          ? `${BASE_URL}/obra/${cleanId}/`
+          : `${BASE_URL}/obra/${cleanId}/?mt_chapter_page=${page}`;
+      const html = await this.fetchHtml(url);
+      const $ = cheerio.load(html);
+      let addedOnPage = 0;
 
-      if (href && !seenChapters.has(href)) {
-        seenChapters.add(href);
-        const rawDate = $(el)
-          .find(".mtx-chapter-meta, .chapter-release-date, i, .c-new-tag, time")
-          .first()
-          .text()
+      $("a.mtv-chapter[href*='/obra/']").each((_, el) => {
+        const $a = $(el);
+        const href = $a.attr("href") || "";
+        const chapterId = extractChapterId(href);
+        if (!chapterId || seenIds.has(chapterId)) return;
+
+        const rawText = $a.text().replace(/\s+/g, " ").trim();
+        const dateMatch = rawText.match(/(\d{1,2}[/-]\d{1,2}[/-]\d{2,4})/);
+        const publishDate = dateMatch?.[1] ? parsePortugueseDate(dateMatch[1]) : undefined;
+
+        const cleanTitle = rawText
+          .replace(/\bNovo\b/gi, "")
+          .replace(/\d{1,2}[/-]\d{1,2}[/-]\d{2,4}/g, "")
+          .replace(/\s+/g, " ")
           .trim();
-        const publishDate = parsePortugueseDate(rawDate);
 
+        const numMatch =
+          cleanTitle.match(/(?:cap[ií]tulo|cap\.?|ch\.?)\s*(\d+(?:[.,]\d+)?)/i) ||
+          chapterId.match(/capitulo-(\d+(?:[.-]\d+)?)/i);
+        const chapNum = numMatch?.[1]
+          ? parseFloat(numMatch[1].replace(",", ".").replace("-", "."))
+          : chapters.length + 1;
+
+        seenIds.add(chapterId);
+        addedOnPage++;
         chapters.push({
-          chapterId: href,
+          chapterId,
           sourceManga,
-          langCode: "PT-BR",
+          title: cleanTitle || `Capítulo ${chapNum}`,
           chapNum,
-          title: name,
-          volume: 0,
           publishDate,
+          langCode: "PT-BR",
         });
-      }
-    });
+      });
+
+      const hasNext = $(`a[href*="mt_chapter_page=${page + 1}"]`).length > 0;
+      if (!hasNext || addedOnPage === 0) break;
+    }
 
     return chapters;
   }
 
   async getChapterDetails(chapter: Chapter): Promise<ChapterDetails> {
     const url = chapter.chapterId.startsWith("http")
-      ? chapter.chapterId
-      : `${BASE_URL}${chapter.chapterId.startsWith("/") ? "" : "/"}${chapter.chapterId}`;
-    const data = await this.fetchHtml(url);
-    const $ = cheerio.load(data);
+      ? chapter.chapterId.replace(/^http:\/\//i, "https://")
+      : `${BASE_URL}/${chapter.chapterId.replace(/^\/+|\/+$/g, "")}/`;
 
+    const html = await this.fetchHtml(url);
+    const $ = cheerio.load(html);
     const pages: string[] = [];
-    const seenPages = new Set<string>();
+    const seen = new Set<string>();
 
-    $(
-      ".reading-content img, .entry-content img, .chapter-images img, .page-break img, img[src*='cdn.montetaiscanlator.xyz'], img[src*='uploads']",
-    ).each((_, el) => {
+    let $imgs = $(".mtv-page img");
+    if ($imgs.length === 0) {
+      $imgs = $("img[src*='cdn.montetaiscanlator.xyz/manga/']");
+    }
+
+    $imgs.each((_, el) => {
       const src = getImageSrc($(el));
-      if (
-        src &&
-        src.startsWith("http") &&
-        !src.includes("logo") &&
-        !src.includes("banner") &&
-        !seenPages.has(src)
-      ) {
-        seenPages.add(src);
+      if (src && src.startsWith("http") && !seen.has(src)) {
+        seen.add(src);
         pages.push(src);
       }
     });

@@ -94,7 +94,8 @@ function slugFromUrl(href: string | undefined): string | undefined {
 function sanitizeImageUrl(raw: string): string {
   if (!raw) return "";
   let src = raw.trim();
-  if (src.startsWith("//")) src = "https:" + src;
+  if (/^http:\/\//i.test(src)) src = src.replace(/^http:\/\//i, "https://");
+  else if (src.startsWith("//")) src = "https:" + src;
   else if (src.startsWith("/")) src = BASE_URL + src;
   try {
     src = decodeURI(src);

@@ -699,7 +699,7 @@ export class GalaxScansExtension implements ExtensionImpl<typeof ContentTemplate
 
   async getChapterDetails(chapter: Chapter): Promise<ChapterDetails> {
     const chapterUrl = chapter.chapterId.startsWith("http")
-      ? chapter.chapterId
+      ? chapter.chapterId.replace(/^http:\/\//i, "https://")
       : `${BASE_URL}${chapter.chapterId.startsWith("/") ? "" : "/"}${chapter.chapterId}`;
 
     const [res, buffer] = await Application.scheduleRequest({ url: chapterUrl, method: "GET" });

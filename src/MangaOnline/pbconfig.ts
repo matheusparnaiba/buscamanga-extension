@@ -5,8 +5,8 @@ import { ContentRating, SourceIntents, type ExtensionInfo } from "@paperback/typ
 
 export default {
   name: "Manga Online",
-  description: 'Extensão do "https://mangaonline.dog"',
-  version: "1.0.22",
+  description: 'Extensão do "https://mangabr.blog"',
+  version: "1.0.23",
   icon: "icon.png",
   language: "pt-br",
   contentRating: ContentRating.EVERYONE,

@@ -5,6 +5,9 @@ const BASE_URL = "https://ler999.blogspot.com";
 
 export class MainInterceptor extends PaperbackInterceptor {
   override async interceptRequest(request: Request): Promise<Request> {
+    if (/^http:\/\//i.test(request.url)) {
+      request.url = request.url.replace(/^http:\/\//i, "https://");
+    }
     request.headers = {
       ...request.headers,
       referer: request.headers?.referer || `${BASE_URL}/`,

@@ -27,7 +27,8 @@ const BASE_URL = "https://hentaikai.com";
 function sanitizeImageUrl(raw: string): string {
   if (!raw) return "";
   let src = raw.trim();
-  if (src.startsWith("//")) src = "https:" + src;
+  if (/^http:\/\//i.test(src)) src = src.replace(/^http:\/\//i, "https://");
+  else if (src.startsWith("//")) src = "https:" + src;
   else if (src.startsWith("/")) src = BASE_URL + src;
   return encodeURI(src).replace(/%2520/g, "%20").replace(/ /g, "%20");
 }

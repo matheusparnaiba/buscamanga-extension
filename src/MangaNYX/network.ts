@@ -48,6 +48,9 @@ export class SafeCookieStorageInterceptor extends PaperbackInterceptor {
   }
 
   override async interceptRequest(request: Request): Promise<Request> {
+    if (/^http:\/\//i.test(request.url)) {
+      request.url = request.url.replace(/^http:\/\//i, "https://");
+    }
     request.cookies = {
       ...request.cookies,
       ...this.cookiesForUrl(request.url).reduce<Record<string, string>>((v, c) => {

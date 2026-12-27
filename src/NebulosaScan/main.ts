@@ -30,7 +30,8 @@ const BASE_URL = "https://nebulosascan.com";
 function sanitizeImageUrl(raw: string): string {
   if (!raw) return "";
   let src = raw.trim().replace(/-\d+x\d+(\.[a-zA-Z0-9]+)$/, "$1");
-  if (src.startsWith("//")) src = "https:" + src;
+  if (/^http:\/\//i.test(src)) src = src.replace(/^http:\/\//i, "https://");
+  else if (src.startsWith("//")) src = "https:" + src;
   else if (src.startsWith("/")) src = BASE_URL + src;
   try {
     src = decodeURI(src);
@@ -635,7 +636,7 @@ export class NebulosaScanExtension implements ExtensionImpl<typeof ContentTempla
 
   async getChapterDetails(chapter: Chapter): Promise<ChapterDetails> {
     const url = chapter.chapterId.startsWith("http")
-      ? chapter.chapterId
+      ? chapter.chapterId.replace(/^http:\/\//i, "https://")
       : `${BASE_URL}${chapter.chapterId.startsWith("/") ? "" : "/"}${chapter.chapterId}`;
     const request = { url, method: "GET" };
     const [_, buffer] = await Application.scheduleRequest(request);

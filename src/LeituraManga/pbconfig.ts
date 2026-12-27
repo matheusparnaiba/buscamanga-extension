@@ -4,7 +4,7 @@ export default {
   name: "Leitura Manga",
   description:
     "Extensão oficial do Leitura Manga com amplo acervo de mangás, manhwas, manhuas e novels em português.",
-  version: "1.0.6",
+  version: "1.0.7",
   icon: "icon.png",
   language: "pt-br",
   contentRating: ContentRating.EVERYONE,

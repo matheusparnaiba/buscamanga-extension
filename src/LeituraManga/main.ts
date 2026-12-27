@@ -33,7 +33,8 @@ const CDN_BASE = "https://cdn.leituramanga.net";
 function sanitizeImageUrl(raw: string | null | undefined): string {
   if (!raw) return "";
   let src = raw.trim();
-  if (src.startsWith("//")) src = "https:" + src;
+  if (/^http:\/\//i.test(src)) src = src.replace(/^http:\/\//i, "https://");
+  else if (src.startsWith("//")) src = "https:" + src;
   else if (src.startsWith("/")) src = SITE_BASE + src;
   try {
     src = decodeURI(src);

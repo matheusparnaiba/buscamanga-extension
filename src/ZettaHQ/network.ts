@@ -10,6 +10,9 @@ const BASE_URL = "https://zettahq.com";
 
 export class MainInterceptor extends PaperbackInterceptor {
   override async interceptRequest(request: Request): Promise<Request> {
+    if (/^http:\/\//i.test(request.url)) {
+      request.url = request.url.replace(/^http:\/\//i, "https://");
+    }
     const cfUserAgent = Application.getState("zetta_cf_user_agent") as string | undefined;
     const customCookie = Application.getState("zetta_cookie_header") as string | undefined;
 

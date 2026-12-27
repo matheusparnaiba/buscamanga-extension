@@ -29,7 +29,8 @@ const MANGA_SUB = "manga";
 function sanitizeImageUrl(raw: string): string {
   if (!raw) return "";
   let src = raw.trim().replace(/-\d+x\d+(\.[a-zA-Z0-9]+)$/, "$1");
-  if (src.startsWith("//")) src = "https:" + src;
+  if (/^http:\/\//i.test(src)) src = src.replace(/^http:\/\//i, "https://");
+  else if (src.startsWith("//")) src = "https:" + src;
   else if (src.startsWith("/")) src = BASE_URL + src;
   try {
     src = decodeURI(src);
@@ -408,7 +409,10 @@ export class HentaiTecaExtension implements ExtensionImpl<typeof ContentTemplate
       const chapNum = chapNumMatch?.[1] ? parseFloat(chapNumMatch[1].replace(",", ".")) : index + 1;
 
       // Extract chapterId from URL
-      let chapterId = href.replace(BASE_URL, "").replace(/^\/+/, "").replace(/\/+$/, "");
+      let chapterId = href
+        .replace(/^https?:\/\/hentaiteca\.online/i, "")
+        .replace(/^\/+/, "")
+        .replace(/\/+$/, "");
       if (!chapterId) {
         chapterId = `${mangaId}-cap-${chapNum}`;
       }
@@ -430,8 +434,8 @@ export class HentaiTecaExtension implements ExtensionImpl<typeof ContentTemplate
   }
 
   async getChapterDetails(chapter: Chapter): Promise<ChapterDetails> {
-    let url = chapter.chapterId.startsWith("http")
-      ? chapter.chapterId
+    const url = chapter.chapterId.startsWith("http")
+      ? chapter.chapterId.replace(/^http:\/\//i, "https://")
       : `${BASE_URL}/${chapter.chapterId}/`;
 
     const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });

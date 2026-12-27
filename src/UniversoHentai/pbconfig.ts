@@ -4,7 +4,7 @@ export default {
   name: "Universo Hentai",
   description:
     "Extensão oficial do Universo Hentai com galerias de mangás hentai, doujinshis e quadrinhos adultos.",
-  version: "1.0.0",
+  version: "1.0.1",
   icon: "icon.png",
   language: "pt-br",
   contentRating: ContentRating.MATURE,

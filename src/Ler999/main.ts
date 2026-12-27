@@ -611,7 +611,7 @@ export class Ler999Extension implements ExtensionImpl<typeof ContentTemplateConf
 
   async getChapterDetails(chapter: Chapter): Promise<ChapterDetails> {
     const chapterUrl = chapter.chapterId.startsWith("http")
-      ? chapter.chapterId
+      ? chapter.chapterId.replace(/^http:\/\//i, "https://")
       : `${BASE_URL}${chapter.chapterId.startsWith("/") ? "" : "/"}${chapter.chapterId}`;
 
     const [_, buffer] = await Application.scheduleRequest({ url: chapterUrl, method: "GET" });

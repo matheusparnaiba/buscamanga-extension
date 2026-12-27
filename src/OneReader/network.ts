@@ -13,6 +13,9 @@ const BASE_URL = "https://onereader.net";
 
 export class MainInterceptor extends PaperbackInterceptor {
   override async interceptRequest(request: Request): Promise<Request> {
+    if (/^http:\/\//i.test(request.url)) {
+      request.url = request.url.replace(/^http:\/\//i, "https://");
+    }
     const isImage =
       /\.(jpg|jpeg|png|webp|gif|ico|avif)((\?|#).*)?$/i.test(request.url) ||
       request.url.includes("b2.onereader.net") ||

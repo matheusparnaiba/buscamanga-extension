@@ -11,6 +11,9 @@ import {
 // Intercepts all the requests and responses and allows you to make changes to them
 export class MainInterceptor extends PaperbackInterceptor {
   override async interceptRequest(request: Request): Promise<Request> {
+    if (/^http:\/\//i.test(request.url)) {
+      request.url = request.url.replace(/^http:\/\//i, "https://");
+    }
     const cfUserAgent = Application.getState("cf_user_agent") as string | undefined;
     const ua = cfUserAgent ?? (await Application.getDefaultUserAgent());
 

@@ -5,6 +5,9 @@ const BASE_URL = "https://tiraninha.world";
 
 export class MainInterceptor extends PaperbackInterceptor {
   override async interceptRequest(request: Request): Promise<Request> {
+    if (/^http:\/\//i.test(request.url)) {
+      request.url = request.url.replace(/^http:\/\//i, "https://");
+    }
     const isProxyImage = request.url.includes("image-loader.php");
     const headers: Record<string, string> = {
       ...request.headers,

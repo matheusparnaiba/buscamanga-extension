@@ -16,34 +16,39 @@ import {
   type SortingOption,
   type SourceManga,
 } from "@paperback/types";
+import * as cheerio from "cheerio";
 
 import { ContentTemplateAdvancedSearchForm, SettingsForm } from "./forms";
-import type {
-  BRScansChapterPagesDto,
-  BRScansManhwaDto,
-  BRScansManhwaPageDto,
-  BRScansSearchMetadata,
-} from "./models";
+import type { BRScansSearchMetadata } from "./models";
 import { MainInterceptor } from "./network";
 import type BRScansConfig from "./pbconfig";
 
 declare const App: any;
 
 const BASE_URL = "https://brscans.vercel.app";
-const API_URL = "https://3wzrvo9ltl.execute-api.sa-east-1.amazonaws.com/dev";
 
-function getImageUrl(
-  images:
-    | { original?: string | null; translated?: string | null; raw?: string | null }
-    | null
-    | undefined,
-): string {
-  if (!images) return "";
-  let src = images.original || images.translated || images.raw || "";
+function sanitizeImageUrl(raw: string): string {
+  if (!raw) return "";
+  let src = raw.trim();
+  if (/^http:\/\//i.test(src)) src = src.replace(/^http:\/\//i, "https://");
+  else if (src.startsWith("//")) src = "https:" + src;
+  else if (src.startsWith("/")) src = BASE_URL + src;
   try {
     src = decodeURI(src);
   } catch {}
   return encodeURI(src).replace(/%2520/g, "%20").replace(/ /g, "%20");
+}
+
+function normalizeText(value: string): string {
+  return value
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .trim();
+}
+
+function fallbackAvatar(title: string): string {
+  return `https://ui-avatars.com/api/?name=${encodeURIComponent(title || "Manga")}&background=random`;
 }
 
 export class BRScansExtension implements ExtensionImpl<typeof BRScansConfig> {
@@ -84,74 +89,138 @@ export class BRScansExtension implements ExtensionImpl<typeof BRScansConfig> {
     ];
   }
 
+  private parseCatalog($: cheerio.CheerioAPI): SearchResultItem[] {
+    const items: SearchResultItem[] = [];
+    const seenIds = new Set<string>();
+
+    $("a[href^='/manga/']").each((_, el) => {
+      const $a = $(el);
+      const href = $a.attr("href") || "";
+      const match = href.match(/^\/manga\/(\d+)$/);
+      if (!match?.[1]) return;
+
+      const mangaId = match[1];
+      if (seenIds.has(mangaId)) return;
+
+      const $card = $a.closest("div.group, article, li");
+      const $scope = $card.length > 0 ? $card : $a.parent();
+
+      const imgEl = $scope.find("img").first();
+      const img = sanitizeImageUrl(imgEl.attr("src") || "");
+      const title =
+        $scope.find("h3, h2").first().text().replace(/\s+/g, " ").trim() ||
+        imgEl.attr("alt")?.trim() ||
+        $a.text().replace(/\s+/g, " ").trim();
+
+      if (!title || normalizeText(title) === "ler agora") return;
+      seenIds.add(mangaId);
+
+      items.push({
+        mangaId,
+        title,
+        imageUrl: img || fallbackAvatar(title),
+        contentRating: ContentRating.EVERYONE,
+      });
+    });
+
+    return items;
+  }
+
   async getDiscoverSectionItems(
     section: DiscoverSection,
     metadata: number | undefined,
   ): Promise<PagedResults<DiscoverSectionItem>> {
     const page = metadata ?? 1;
+    if (page > 1) return { items: [], metadata: undefined };
 
     try {
       if (section.id === "popular") {
-        const url = `${API_URL}/manhwas/top/`;
-        const request = { url, method: "GET" };
-        const [_, buffer] = await Application.scheduleRequest(request);
-        const data = Application.arrayBufferToUTF8String(buffer);
-        const list: BRScansManhwaDto[] = JSON.parse(data);
-
-        const items: DiscoverSectionItem[] = list.map((item) => {
-          const cover = getImageUrl(item.thumbnail);
-          return {
-            mangaId: String(item.id),
-            title: item.title,
-            imageUrl:
-              cover ||
-              `https://ui-avatars.com/api/?name=${encodeURIComponent(item.title)}&background=random`,
-            type: "prominentCarouselItem",
-            contentRating: ContentRating.EVERYONE,
-          };
+        const [_, buffer] = await Application.scheduleRequest({
+          url: `${BASE_URL}/mangas`,
+          method: "GET",
         });
+        const html = Application.arrayBufferToUTF8String(buffer);
+        const $ = cheerio.load(html);
+        const cards = this.parseCatalog($);
+
+        const items: DiscoverSectionItem[] = cards.map((card) => ({
+          mangaId: card.mangaId,
+          title: card.title,
+          imageUrl: card.imageUrl,
+          type: "prominentCarouselItem",
+          contentRating: ContentRating.EVERYONE,
+        }));
 
         return { items, metadata: undefined };
       }
 
       if (section.id === "updates") {
-        const url = `${API_URL}/manhwas/?page=${page}`;
-        const request = { url, method: "GET" };
-        const [_, buffer] = await Application.scheduleRequest(request);
-        const data = Application.arrayBufferToUTF8String(buffer);
-        const pageDto: BRScansManhwaPageDto = JSON.parse(data);
+        const [_, buffer] = await Application.scheduleRequest({
+          url: `${BASE_URL}/`,
+          method: "GET",
+        });
+        const html = Application.arrayBufferToUTF8String(buffer);
+        const $ = cheerio.load(html);
+        const items: DiscoverSectionItem[] = [];
+        const seenIds = new Set<string>();
 
-        const items: DiscoverSectionItem[] = (pageDto.results ?? []).map((item) => {
-          const cover = getImageUrl(item.thumbnail);
-          return {
-            mangaId: String(item.id),
-            chapterId: String(item.id),
-            title: item.title,
-            imageUrl:
-              cover ||
-              `https://ui-avatars.com/api/?name=${encodeURIComponent(item.title)}&background=random`,
+        $("a[href^='/manga/']").each((_, el) => {
+          const $a = $(el);
+          const href = $a.attr("href") || "";
+          const match = href.match(/^\/manga\/(\d+)$/);
+          if (!match?.[1]) return;
+
+          const mangaId = match[1];
+          if (seenIds.has(mangaId)) return;
+
+          const $card = $a.closest("div.group, article, li");
+          const $scope = $card.length > 0 ? $card : $a.parent().parent();
+
+          const imgEl = $scope.find("img").first();
+          const img = sanitizeImageUrl(imgEl.attr("src") || "");
+          const title =
+            $scope.find("h3, h2").first().text().replace(/\s+/g, " ").trim() ||
+            imgEl.attr("alt")?.trim() ||
+            $a.text().replace(/\s+/g, " ").trim();
+
+          if (!title || normalizeText(title) === "ler agora") return;
+
+          const chapLink = $(`a[href^='/manga/${mangaId}/chapter/']`).first();
+          const chapHref = chapLink.attr("href") || "";
+          const chapMatch = chapHref.match(/\/chapter\/(\d+)/);
+          const chapterId = chapMatch?.[1];
+          if (!chapterId) return;
+
+          const subtitle = chapLink.text().replace(/\s+/g, " ").trim() || undefined;
+          seenIds.add(mangaId);
+
+          items.push({
+            mangaId,
+            chapterId,
+            title,
+            subtitle,
+            imageUrl: img || fallbackAvatar(title),
             type: "chapterUpdatesCarouselItem",
             contentRating: ContentRating.EVERYONE,
-          };
+          });
         });
 
-        return {
-          items,
-          metadata: pageDto.next ? page + 1 : undefined,
-        };
+        return { items, metadata: undefined };
       }
-    } catch (e) {
-      console.error(`Erro ao buscar itens de ${section.id} em BRScans:`, e);
-    }
 
-    return { items: [], metadata: undefined };
+      return { items: [], metadata: undefined };
+    } catch (e) {
+      console.error(`Erro ao carregar seção ${section.id} na BRScans:`, e);
+      return { items: [], metadata: undefined };
+    }
   }
 
   async getAdvancedSearchForm(): Promise<AdvancedSearchForm> {
-    return new ContentTemplateAdvancedSearchForm({
+    const query: SearchQuery<BRScansSearchMetadata> = {
       title: "",
       metadata: { order: "latest", variant: "translated" },
-    });
+    };
+    return new ContentTemplateAdvancedSearchForm(query);
   }
 
   async getSearchResults(
@@ -160,174 +229,137 @@ export class BRScansExtension implements ExtensionImpl<typeof BRScansConfig> {
     _sortingOption?: SortingOption,
   ): Promise<PagedResults<SearchResultItem>> {
     const page = metadata ?? 1;
-    const title = query.title?.trim() ?? "";
+    if (page > 1) return { items: [], metadata: undefined };
 
     try {
-      if (title) {
-        const url = `${API_URL}/manhwas/search/?query=${encodeURIComponent(title)}`;
-        const request = { url, method: "GET" };
-        const [_, buffer] = await Application.scheduleRequest(request);
-        const data = Application.arrayBufferToUTF8String(buffer);
-        const list: BRScansManhwaDto[] = JSON.parse(data);
-
-        const items: SearchResultItem[] = list.map((item) => {
-          const cover = getImageUrl(item.thumbnail);
-          return {
-            mangaId: String(item.id),
-            title: item.title,
-            imageUrl:
-              cover ||
-              `https://ui-avatars.com/api/?name=${encodeURIComponent(item.title)}&background=random`,
-            contentRating: ContentRating.EVERYONE,
-          };
-        });
-
-        return { items, metadata: undefined };
-      }
-
-      if (query.metadata?.order === "top") {
-        const url = `${API_URL}/manhwas/top/`;
-        const request = { url, method: "GET" };
-        const [_, buffer] = await Application.scheduleRequest(request);
-        const data = Application.arrayBufferToUTF8String(buffer);
-        const list: BRScansManhwaDto[] = JSON.parse(data);
-
-        const items: SearchResultItem[] = list.map((item) => {
-          const cover = getImageUrl(item.thumbnail);
-          return {
-            mangaId: String(item.id),
-            title: item.title,
-            imageUrl:
-              cover ||
-              `https://ui-avatars.com/api/?name=${encodeURIComponent(item.title)}&background=random`,
-            contentRating: ContentRating.EVERYONE,
-          };
-        });
-
-        return { items, metadata: undefined };
-      }
-
-      const url = `${API_URL}/manhwas/?page=${page}`;
-      const request = { url, method: "GET" };
-      const [_, buffer] = await Application.scheduleRequest(request);
-      const data = Application.arrayBufferToUTF8String(buffer);
-      const pageDto: BRScansManhwaPageDto = JSON.parse(data);
-
-      const items: SearchResultItem[] = (pageDto.results ?? []).map((item) => {
-        const cover = getImageUrl(item.thumbnail);
-        return {
-          mangaId: String(item.id),
-          title: item.title,
-          imageUrl:
-            cover ||
-            `https://ui-avatars.com/api/?name=${encodeURIComponent(item.title)}&background=random`,
-          contentRating: ContentRating.EVERYONE,
-        };
+      const [_, buffer] = await Application.scheduleRequest({
+        url: `${BASE_URL}/mangas`,
+        method: "GET",
       });
+      const html = Application.arrayBufferToUTF8String(buffer);
+      const $ = cheerio.load(html);
+      let items = this.parseCatalog($);
 
-      return {
-        items,
-        metadata: pageDto.next ? page + 1 : undefined,
-      };
+      const term = query.title ? normalizeText(query.title) : "";
+      if (term) {
+        items = items.filter((item) => normalizeText(item.title).includes(term));
+      }
+
+      return { items, metadata: undefined };
     } catch (e) {
-      console.error("Erro na busca de BRScans:", e);
+      console.error("Erro na busca da BRScans:", e);
       return { items: [], metadata: undefined };
     }
   }
 
   async getMangaDetails(mangaId: string): Promise<SourceManga> {
-    const cleanId = mangaId.replace(/[^0-9]/g, "");
-    const url = `${API_URL}/manhwas/${cleanId}/`;
-    const request = { url, method: "GET" };
+    const url = `${BASE_URL}/manga/${mangaId}`;
+    const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+    const html = Application.arrayBufferToUTF8String(buffer);
+    const $ = cheerio.load(html);
 
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const data = Application.arrayBufferToUTF8String(buffer);
-    const dto: BRScansManhwaDto = JSON.parse(data);
+    const primaryTitle = $("h1").first().text().replace(/\s+/g, " ").trim() || mangaId;
 
-    const title = dto.title || "Obra";
-    const image = getImageUrl(dto.thumbnail);
-    const thumbnailUrl =
-      image || `https://ui-avatars.com/api/?name=${encodeURIComponent(title)}&background=random`;
+    let thumbnailUrl = "";
+    $("img").each((_, el) => {
+      if (thumbnailUrl) return;
+      const src = sanitizeImageUrl($(el).attr("src") || "");
+      if (src && (src.includes("cloudfront.net") || !/\.svg(?:$|\?)/i.test(src))) {
+        thumbnailUrl = src;
+      }
+    });
 
-    let synopsis = dto.description || "";
-    if (dto.original_title && dto.original_title.toLowerCase() !== dto.title.toLowerCase()) {
-      synopsis = synopsis
-        ? `${synopsis}\n\nTítulo original: ${dto.original_title}`
-        : `Título original: ${dto.original_title}`;
-    }
-
-    const shareUrl = `${BASE_URL}/manga/${cleanId}`;
+    let synopsis = "";
+    $("p").each((_, el) => {
+      const txt = $(el).text().replace(/\s+/g, " ").trim();
+      if (
+        txt.length > synopsis.length &&
+        !txt.includes("Seu portal para ler") &&
+        !txt.includes("Todos os direitos reservados")
+      ) {
+        synopsis = txt;
+      }
+    });
 
     return {
       mangaId,
       mangaInfo: {
-        primaryTitle: title,
-        secondaryTitles: dto.original_title ? [dto.original_title] : [],
-        thumbnailUrl,
+        primaryTitle,
+        secondaryTitles: [],
+        thumbnailUrl: thumbnailUrl || fallbackAvatar(primaryTitle),
         synopsis,
+        status: "ONGOING",
         contentRating: ContentRating.EVERYONE,
-        status: "ongoing",
-        author: "Desconhecido",
-        tagGroups: [],
-        artworkUrls: image ? [image] : [thumbnailUrl],
-        shareUrl,
       },
     };
   }
 
   async getChapters(sourceManga: SourceManga, _sinceDate?: Date): Promise<Chapter[]> {
-    const cleanId = sourceManga.mangaId.replace(/[^0-9]/g, "");
-    const url = `${API_URL}/manhwas/${cleanId}/`;
-    const request = { url, method: "GET" };
-
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const data = Application.arrayBufferToUTF8String(buffer);
-    const dto: BRScansManhwaDto = JSON.parse(data);
+    const url = `${BASE_URL}/manga/${sourceManga.mangaId}`;
+    const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+    const html = Application.arrayBufferToUTF8String(buffer);
+    const $ = cheerio.load(html);
 
     const chapters: Chapter[] = [];
-    const chapterList = dto.chapters ?? [];
+    const seenIds = new Set<string>();
 
-    for (const c of chapterList) {
-      const numMatch = c.title.match(/[\d.]+/);
-      const chapNum = numMatch ? parseFloat(numMatch[0]) : 0;
-      const publishDate = c.created_at ? new Date(c.created_at) : undefined;
+    $("a[href*='/chapter/']").each((_, el) => {
+      const $a = $(el);
+      const rawText = $a.text().replace(/\s+/g, " ").trim();
+      if (/come[cç]ar\s+a\s+ler/i.test(rawText)) return;
+
+      const href = $a.attr("href") || "";
+      const match = href.match(/\/chapter\/(\d+)/);
+      if (!match?.[1]) return;
+
+      const chapterId = match[1];
+      if (seenIds.has(chapterId)) return;
+      seenIds.add(chapterId);
+
+      const titleText = $a.find("p").first().text().replace(/\s+/g, " ").trim() || rawText;
+      const numMatch = titleText.match(/(?:chapter|cap[ií]tulo|cap\.?)\s*(\d+(?:[.,]\d+)?)/i);
+      const chapNum = numMatch?.[1]
+        ? parseFloat(numMatch[1].replace(",", "."))
+        : chapters.length + 1;
 
       chapters.push({
-        chapterId: `/manga/${cleanId}/chapter/${c.id}?variant=translated`,
+        chapterId,
         sourceManga,
         langCode: "PT-BR",
         chapNum,
-        title: c.title,
+        title: titleText || `Capítulo ${chapNum}`,
         volume: 0,
-        publishDate: publishDate && !isNaN(publishDate.getTime()) ? publishDate : undefined,
       });
-    }
+    });
 
-    return chapters.sort((a, b) => b.chapNum - a.chapNum);
+    return chapters;
   }
 
   async getChapterDetails(chapter: Chapter): Promise<ChapterDetails> {
-    const chapIdMatch = chapter.chapterId.match(/chapter\/(\d+)/);
-    const cleanId = chapIdMatch ? chapIdMatch[1] : chapter.chapterId.replace(/[^0-9]/g, "");
-    const variantMatch = chapter.chapterId.match(/variant=([a-z]+)/);
-    const variant = variantMatch ? variantMatch[1] : "translated";
+    const chapPath = chapter.chapterId.includes("/chapter/")
+      ? chapter.chapterId.replace(/^\/+/, "")
+      : `manga/${chapter.sourceManga.mangaId}/chapter/${chapter.chapterId}`;
+    const url = `${BASE_URL}/${chapPath}`;
 
-    const url = `${API_URL}/chapters/${cleanId}/`;
-    const request = { url, method: "GET" };
-
-    const [_, buffer] = await Application.scheduleRequest(request);
-    const data = Application.arrayBufferToUTF8String(buffer);
-    const pageDto: BRScansChapterPagesDto = JSON.parse(data);
+    const [_, buffer] = await Application.scheduleRequest({ url, method: "GET" });
+    const html = Application.arrayBufferToUTF8String(buffer);
+    const $ = cheerio.load(html);
 
     const pages: string[] = [];
-    for (const p of pageDto.pages ?? []) {
-      let imgUrl: string | null | undefined;
-      if (variant === "raw") imgUrl = p.images.raw || p.images.original;
-      else if (variant === "original") imgUrl = p.images.original;
-      else imgUrl = p.images.translated || p.images.original;
+    const seen = new Set<string>();
 
-      if (imgUrl) pages.push(imgUrl);
+    let $imgs = $("img.chapter-page");
+    if ($imgs.length === 0) {
+      $imgs = $("img[src*='cloudfront.net/media/chapters/']");
     }
+
+    $imgs.each((_, el) => {
+      const src = sanitizeImageUrl($(el).attr("src") || "");
+      if (src && !seen.has(src)) {
+        seen.add(src);
+        pages.push(src);
+      }
+    });
 
     return {
       id: chapter.chapterId,

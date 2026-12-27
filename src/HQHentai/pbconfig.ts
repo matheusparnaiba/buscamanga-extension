@@ -4,7 +4,7 @@ export default {
   name: "HQ Hentai",
   description:
     'Extensão do "https://hqhentai.online" (HQs e doujinshis hentai em português, conteúdo adulto +18)',
-  version: "1.0.10",
+  version: "1.0.11",
   icon: "icon.png",
   language: "pt-br",
   contentRating: ContentRating.EVERYONE,
