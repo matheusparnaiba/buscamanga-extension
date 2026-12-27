@@ -132,7 +132,7 @@ async function checkSource(source) {
 
 async function run() {
   console.log("===============================================================");
-  console.log(" 🔍 BuscaMangá Extension - Health Check das 24 Fontes");
+  console.log(` 🔍 BuscaMangá Extension - Health Check das ${SOURCES.length} Fontes`);
   console.log("===============================================================");
   console.log(`Testando conectividade de ${SOURCES.length} fontes...\n`);
 
